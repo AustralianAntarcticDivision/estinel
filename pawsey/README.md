@@ -28,8 +28,9 @@ unless you write a marker under the test prefix first.
 fills it from 2015. Renaming a site makes it a new one.
 
 **Coast strips** (`strip.html`): the page goes up with the others, its images do not.
-They are fixed sets under `catalog/strips/<area>/`, about 45 MB for Shackleton, put
+They are fixed sets under `catalog/strips/<area>/`, about 50 MB each, put
 there by hand with `rclone copy`. Upload a set before merging a link to it.
+`casey-shackleton` uses the daily images in `shackleton`, so keep both.
 
 **If a run fails,** read the newest `estinel-daily-*.out`. Rerunning is always safe:
 finished scenes are skipped, and the last 10 days are checked again each time.
