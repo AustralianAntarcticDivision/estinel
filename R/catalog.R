@@ -1,0 +1,76 @@
+# The catalogue the browser reads. It is built from what is in the bucket, not
+# from the current run, so a run that missed something cannot lose old images.
+
+list_years <- function(root, collection) {
+  set_gdal_envs()
+  y <- gdalraster::vsi_read_dir(file.path(root, collection))
+  y <- sub("/$", "", y)
+  y <- sort(y[grepl("^[0-9]{4}$", y)], decreasing = TRUE)
+  if (!length(y)) stop("no imagery listed under ", root, "/", collection)
+  y
+}
+
+list_images <- function(root, collection, year) {
+  set_gdal_envs()
+  f <- gdalraster::vsi_read_dir(file.path(root, collection, year), max_files = 0, recursive = TRUE)
+  if (!length(f)) stop("empty listing for ", year)
+  parse_images(f)
+}
+
+#' Images in a listing: the RGB tif must have its three views
+parse_images <- function(files) {
+  rx <- "^(.*)_([0-9]{4}-[0-9]{2}-[0-9]{2})\\.tif$"
+  b <- basename(files)
+  tif <- grepl(rx, b)
+  stem <- sub("\\.tif$", "", files[tif])
+  whole <- Reduce(`&`, lapply(c("q128", "histeq", "stretch"),
+                              function(v) paste0(stem, "_", v, ".png") %in% files))
+  tibble::tibble(location = sub(rx, "\\1", b[tif]),
+                 solarday = as.Date(sub(rx, "\\2", b[tif])))[whole, ]
+}
+
+make_catalog <- function(images, locations) {
+  x <- dplyr::inner_join(images, locations[c("location", "SITE_ID", "purpose")], by = "location")
+  orphans <- setdiff(images$location, locations$location)
+  if (length(orphans)) message("in the bucket but not a current location: ", paste(orphans, collapse = ", "))
+  dplyr::arrange(dplyr::distinct(x), location, solarday)
+}
+
+catalog_json <- function(x, collection, url_root) {
+  q <- function(s) vapply(s, function(v) as.character(jsonlite::toJSON(v, auto_unbox = TRUE)), "", USE.NAMES = FALSE)
+  date <- format(x$solarday)
+  id <- sprintf("%s/%s/%s_%s", collection, format(x$solarday, "%Y/%m/%d"), x$location, date)
+  views <- function(base) sprintf(
+    '{"view_q128":"%1$s/%2$s_q128.png","view_hist":"%1$s/%2$s_histeq.png","view_stretch":"%1$s/%2$s_stretch.png"}', base, id)
+  img <- sprintf('{"id":"%s","url":%s,"thumbnail":%s,"download":"%s/%s.tif","date":"%s"}',
+                 id, views(url_root), views(paste0(url_root, "/thumbs")), url_root, id, date)
+  site <- vapply(split(seq_len(nrow(x)), factor(x$location, unique(x$location))), function(i) {
+    purpose <- trimws(strsplit(x$purpose[i[1]], ",")[[1]])
+    sprintf('{"id":%s,"name":%s,"purpose":%s,"images":[\n%s\n]}', q(x$SITE_ID[i[1]]), q(x$location[i[1]]),
+            jsonlite::toJSON(purpose), paste(img[i], collapse = ",\n"))
+  }, "")
+  sprintf('{"locations":[\n%s\n]}\n', paste(site, collapse = ",\n"))
+}
+
+#' Publish the catalogue, unless it has lost images
+#'
+#' An S3 listing that stops early looks like a short one. The catalogue only
+#' ever grows, so one smaller than the last published is refused.
+publish_catalog <- function(x, root, collection, url_root,
+                            allow_shrink = nzchar(Sys.getenv("ESTINEL_ALLOW_SHRINK"))) {
+  set_gdal_envs()
+  count <- paste0(root, "/catalog/image-count.txt")
+  if (gdalraster::vsi_stat(count, "exists")) {
+    was <- as.integer(rawToChar(vsi_read(count)))
+    if (nrow(x) < was && !allow_shrink) {
+      stop("catalogue would shrink from ", was, " to ", nrow(x),
+           " images: not published (ESTINEL_ALLOW_SHRINK=1 if that is intended)")
+    }
+  }
+  js <- charToRaw(catalog_json(x, collection, url_root))
+  vsi_write(js, paste0(root, "/catalog/image-catalog.json"))
+  vsi_write(charToRaw(as.character(nrow(x))), count)
+  local <- file.path(targets::tar_config_get("store"), "image-catalog.json.gz")
+  con <- gzfile(local, "wb"); writeBin(js, con); close(con)
+  local
+}

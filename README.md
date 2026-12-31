@@ -66,7 +66,7 @@ The browser provides:
 After rating images: 1. Click the ⭐ star button to open the rating
 panel 2. Click “Export Ratings” to download your classifications as JSON
 3. Share your ratings by [opening an
-issue](https://github.com/mdsumner/estinel/issues) on this repository
+issue](https://github.com/AustralianAntarcticDivision/estinel/issues) on this repository
 
 Community ratings can be aggregated and shared via URL import for
 collaborative classification efforts.
@@ -113,25 +113,27 @@ string for the image acquisition - `thumbnail` - Low-resolution preview
 image - `download` - Link to original GeoTIFF data - `stac-item` -
 SpatioTemporal Asset Catalog metadata (optional)
 
-## Project Status
+## How it runs
 
-This is an active research project. The R package structure provides
-organization, but the primary workflow currently uses `{targets}` for
-pipeline orchestration. Development continues for a better underlying
-map index for the catalog.
+`_targets.R` is the pipeline and `R/config.R` its settings. Sites are rows in
+`inst/extdata/locations.csv`; sites whose coordinates should not be public go in
+`locations-private.csv`, which git ignores. Each run searches for new scenes,
+makes them nearest-to-Casey and newest first, then rebuilds the catalogue from
+what is in the bucket. The daily job, and how to do a trial run, are in
+[pawsey/README.md](pawsey/README.md).
 
 ## Installation
 
 ``` r
 # Not yet on CRAN
 # Install development version from GitHub:
-# remotes::install_github("mdsumner/estinel")
+# remotes::install_github("AustralianAntarcticDivision/estinel")
 ```
 
 ## 📦 Accessing the Catalog
 
 The satellite imagery catalog is distributed via [GitHub
-Releases](https://github.com/mdsumner/estinel/releases/tag/catalog-data).
+Releases](https://github.com/AustralianAntarcticDivision/estinel/releases/tag/catalog-data).
 
 ### Quick Start
 
@@ -139,7 +141,7 @@ Releases](https://github.com/mdsumner/estinel/releases/tag/catalog-data).
 # Download compressed catalog
 piggyback::pb_download(
   file = "image-catalog.json.gz",
-  repo = "mdsumner/estinel",
+  repo = "AustralianAntarcticDivision/estinel",
   tag = "catalog-data",
   dest = "."
 )
@@ -179,7 +181,7 @@ heard_sites <- catalog$locations[
 
 ``` r
 # Download without piggyback
-url <- "https://github.com/mdsumner/estinel/releases/download/catalog-data/image-catalog.json.gz"
+url <- "https://github.com/AustralianAntarcticDivision/estinel/releases/download/catalog-data/image-catalog.json.gz"
 temp_gz <- tempfile(fileext = ".json.gz")
 download.file(url, temp_gz, mode = "wb")
 
@@ -208,9 +210,9 @@ head(davis_images$date)      # Image dates
 head(davis_images$url)       # View URLs (data frame)
 ```
 
-**Updated:** Every 2 hours by automated pipeline  
+**Updated:** Daily, by a scheduled job on Setonix (see `pawsey/README.md`)  
 **Size:** ~2-5 MB compressed, ~40 MB uncompressed  
-**Locations:** 98 Antarctic sites \## Code of Conduct
+**Locations:** 142 sites \## Code of Conduct
 
 Please note that the estinel project is released with a [Contributor
 Code of

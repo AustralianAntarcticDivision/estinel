@@ -9,7 +9,7 @@ The Estinel Satellite Image Browser is a web-based tool for viewing, comparing, 
 - **Processing:** GDAL and R targets package
 - **Hosting:** Pawsey Supercomputing Research Centre
 - **Development:** Built collaboratively with Claude AI
-- **Repository:** https://github.com/mdsumner/estinel
+- **Repository:** https://github.com/AustralianAntarcticDivision/estinel
 
 ---
 
@@ -713,4 +713,4 @@ As expert users provide feedback on real classification workflows, the system ca
 **Document Version:** 1.1  
 **Date:** December 2, 2024  
 **Author:** Designed collaboratively with Claude AI  
-**Project:** https://github.com/mdsumner/estinel
+**Project:** https://github.com/AustralianAntarcticDivision/estinel

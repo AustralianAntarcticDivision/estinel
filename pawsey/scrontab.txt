@@ -1,0 +1,17 @@
+## daily update of estinel on Setonix. Times are Setonix local (AWST).
+## A scrontab FRAGMENT: never `scrontab` this file directly (that replaces
+## the whole per-user crontab). Select it and install with scron from
+## AustralianAntarcticDivision/trend (tools/scron):
+##   scron enable 60-estinel pawsey/scrontab.txt; scron diff; scron install
+## 12:20 AWST = 04:20 UTC, clear of the other jobs. The command pulls main
+## first, so a merged change applies from the next run. See each run with
+##   sacct -D -j <jobid> --format=JobID,Start,Elapsed,State,MaxRSS
+#SCRON --job-name=estinel-daily
+#SCRON --account=pawsey1362
+#SCRON --partition=work
+#SCRON --nodes=1 --ntasks=1 --cpus-per-task=18 --mem=32G
+#SCRON --time=03:00:00
+#SCRON --chdir=/software/projects/pawsey1362/mdsumner/estinel
+#SCRON --output=/scratch/pawsey1362/mdsumner/estinel/estinel-daily-%j.out
+#SCRON --open-mode=append
+20 12 * * * git pull -q --ff-only; bash -l pawsey/daily.sh
