@@ -33,6 +33,10 @@ Centre](https://pawsey.org.au/)
 ## Interactive Browser
 
 **Try it now:** [Catalog
+
+**On a map:** [estinel map](https://projects.pawsey.org.au/estinel/catalog/map.html) puts the site images where they belong,
+over that day's satellite picture, in polar or world view. Click anywhere to look for Sentinel-2 there in
+[rangefinder](https://hypertidy.github.io/rangefinder/).
 Browser](https://projects.pawsey.org.au/estinel/catalog/catalog-browser.html)
 
 The browser provides:

@@ -56,7 +56,7 @@ test_that("an image with a missing view is kept but marked", {
 test_that("catalogue JSON keeps the shape the browser reads", {
   x <- tibble::tibble(location = c("A", "A", "A", "B"), SITE_ID = c("s1", "s1", "s1", "s2"),
                       purpose = c("base,heard", "base,heard", "base,heard", "none"),
-                      lon = c(110.5, 110.5, 110.5, 0), lat = -66.3, complete = c(TRUE, TRUE, FALSE, TRUE),
+                      lon = c(110.5, 110.5, 110.5, 0), lat = -66.3, radiusx = 3000, radiusy = 2000, complete = c(TRUE, TRUE, FALSE, TRUE),
                       solarday = D(c("2026-12-28", "2026-12-29", "2026-12-30", "2026-12-29")))
   j <- jsonlite::fromJSON(catalog_json(x, "c", "https://h/b"), simplifyVector = FALSE)$locations
   expect_length(j, 2)
@@ -66,6 +66,12 @@ test_that("catalogue JSON keeps the shape the browser reads", {
   expect_false(j[[2]]$near_casey)
   expect_equal(j[[2]]$lat, -66.3)
   expect_length(j[[1]]$images, 2)  # the empty image is hidden
+  m <- jsonlite::fromJSON(sites_json(x, "c"), simplifyVector = FALSE)
+  expect_equal(vapply(m$sites, `[[`, "", "name"), c("A", "B"))
+  expect_equal(m$sites[[1]]$size, 6000)
+  expect_equal(m$sites[[1]]$purpose, list("base", "heard"))
+  expect_equal(as.Date(unlist(m$sites[[1]]$days)), D(c("2026-12-28", "2026-12-29")))
+  expect_length(m$sites[[2]]$days, 1)  # still an array
   im <- j[[1]]$images[[2]]
   expect_equal(im$date, "2026-12-29")
   expect_equal(im$url$view_hist, "https://h/b/c/2026/12/29/A_2026-12-29_histeq.png")

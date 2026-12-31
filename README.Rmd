@@ -41,6 +41,10 @@ estinel creates a catalog of Sentinel-2 imagery with:
 
 **Try it now:** [Catalog Browser](https://projects.pawsey.org.au/estinel/catalog/catalog-browser.html)
 
+**On a map:** [estinel map](https://projects.pawsey.org.au/estinel/catalog/map.html) puts the site images where they belong,
+over that day's satellite picture, in polar or world view. Click anywhere to look for Sentinel-2 there in
+[rangefinder](https://hypertidy.github.io/rangefinder/).
+
 The browser provides:
 
 - **Multiple view modes** - Single image, slider comparison, and side-by-side viewing

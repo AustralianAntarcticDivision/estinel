@@ -31,10 +31,9 @@ $RUN Rscript -e "targets::tar_config_set(store = '$WORK/_targets')" \
              -e 'targets::tar_make(reporter = "balanced")' || { echo "pipeline FAILED" >&2; status=1; }
 
 if [ "$1" = live ]; then
-  rclone copyto --checksum inst/docs/catalog-browser.html "$REMOTE/catalog/catalog-browser.html" \
-    || { echo "browser page FAILED" >&2; status=1; }
-  rclone copyto --checksum inst/docs/coastline.json "$REMOTE/catalog/coastline.json" \
-    || { echo "coastline FAILED" >&2; status=1; }
+  for f in contrast.js map.html catalog-browser.html coastline.json; do
+    rclone copyto --checksum inst/docs/$f "$REMOTE/catalog/$f" || { echo "$f FAILED" >&2; status=1; }
+  done
   if [ $status = 0 ]; then
     $RUN Rscript -e "piggyback::pb_upload('$WORK/_targets/image-catalog.json.gz', repo = 'AustralianAntarcticDivision/estinel', tag = 'catalog-data')" \
       || { echo "GitHub release copy FAILED" >&2; status=1; }
