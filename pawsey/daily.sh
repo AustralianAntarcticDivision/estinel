@@ -32,7 +32,7 @@ $RUN Rscript -e "targets::tar_config_set(store = '$WORK/_targets')" \
 
 ## the pages read data files the pipeline writes, so they go up only with them
 if [ "$1" = live ] && [ $status = 0 ]; then
-  for f in contrast.js map.html strip.html catalog-browser.html coastline.json coast.json; do
+  for f in nav.js contrast.js map.html strip.html catalog-browser.html coastline.json coast.json; do
     rclone copyto --checksum inst/docs/$f "$REMOTE/catalog/$f" || { echo "$f FAILED" >&2; status=1; }
   done
   if [ $status = 0 ]; then

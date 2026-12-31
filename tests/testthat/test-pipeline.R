@@ -106,9 +106,9 @@ test_that("the live pages only link to pages that are uploaded with them", {
   skip_if_not(file.exists(job))
   up <- strsplit(sub(".*for f in (.*); do.*", "\\1", grep("for f in .*map.html", readLines(job), value = TRUE)), " ")[[1]]
   expect_true(all(file.exists(file.path(docs, up))))
-  for (page in grep("html$", up, value = TRUE)) {
+  for (page in grep("html$|nav.js", up, value = TRUE)) {
     x <- paste(readLines(file.path(docs, page), warn = FALSE), collapse = "\n")
-    links <- regmatches(x, gregexpr('(?<=href=")[a-z-]+[.]html', x, perl = TRUE))[[1]]
+    links <- regmatches(x, gregexpr('(?<=href="|src=")[a-z-]+[.](html|js)|(?<=\\[\')[a-z-]+[.]html', x, perl = TRUE))[[1]]
     expect_true(all(links %in% up), info = page)
   }
 })

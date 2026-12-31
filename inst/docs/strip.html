@@ -16,7 +16,7 @@
   button, select, .bar a { font: inherit; color: inherit; background: #374151; border: 1px solid #4b5563; border-radius: 4px; padding: 5px 10px; }
   button { cursor: pointer; } button:hover, .bar a:hover { background: #4b5563; } button:disabled { opacity: .4; cursor: default; }
   :focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
-  .bar a { text-decoration: none; } .push { margin-left: auto; } .soft { color: #9ca3af; }
+  .bar a { text-decoration: none; } .soft { color: #9ca3af; }
   .key { width: 12px; height: 12px; border-radius: 50%; border: 2px solid; }
   #map { height: 66vh; min-height: 340px; background: #0b1220; }
   #day { font-weight: 600; min-width: 250px; font-variant-numeric: tabular-nums; }
@@ -31,14 +31,13 @@
 </style>
 </head>
 <body>
+<script src="nav.js"></script>
 <header class="bar">
-  <strong id="title">estinel day by day</strong>
   <label>Image <select id="layer"><option value="days">One day at a time, Shackleton end</option></select></label>
   <label><input type="checkbox" id="showcoast" checked> coastline</label>
   <label><input type="checkbox" id="showknown" checked> <span class="key" style="border-color:#00d5f8"></span> known colonies</label>
   <label class="pts" hidden><input type="checkbox" id="showpts" checked> <span class="key" style="border-color:#facc15"></span> points</label>
   <button id="alloff">All off</button><button id="allon">All on</button><button id="home">Whole area</button>
-  <a class="push" href="map.html">estinel map</a><a href="catalog-browser.html">Image browser</a>
 </header>
 <div class="bar" id="step">
   <button id="older">&lsaquo; Older</button><button id="newer">Newer &rsaquo;</button><span id="day" role="status"></span>
@@ -174,7 +173,7 @@ async function start() {
   $('where').textContent = 'loading';
   S = await fetch(HOME + 'strip.json').then(r => { if (!r.ok) throw Error(`no images for "${AREA}"`); return r.json(); });
   ({ days, wide } = S); points = S.points || []; for (const q of [...days, ...wide]) q.at = new Map(q.cells.map(v => [v[0] + ',' + v[1], v]));
-  $('title').textContent = document.title = `${S.name}`; $('made').textContent = `Images from ${dayName(days[0]).split(',')[0]} to ${dayName(days.at(-1)).split(',')[0]}. Not for navigation: sea ice drifts.`;
+  document.title = `${S.name}`; $('made').textContent = `Images from ${dayName(days[0]).split(',')[0]} to ${dayName(days.at(-1)).split(',')[0]}. Not for navigation: sea ice drifts.`;
   const NAMES = { 'newest-clear': 'Newest clear view, dates mixed', radar: 'Radar, sees through cloud', spring: 'Spring, newest clear view to 25 November' }; for (const q of wide) $('layer').append(el('option', { value: q.id, textContent: NAMES[q.id] || q.id }));
   $('days').replaceChildren(...days.map((d, i) => el('button', { onclick: () => showDay(i) })));
   let was = null; try { was = JSON.parse(localStorage.getItem(KEY)); } catch {}
@@ -182,7 +181,15 @@ async function start() {
   if (was) { wantDay = was.day; if ([...$('layer').options].some(o => o.value === was.layer)) $('layer').value = was.layer; for (const id of was.off || []) if (SHOW[id]) show(id, false); }
   for (const e of document.querySelectorAll('.pts')) e.hidden = !points.length;
   $('notes').replaceChildren(...(S.notes || []).map(textContent => el('p', { textContent })));
-  put(knownL, S.known); draw(); whole(); $('where').textContent = ''; pick(); map.on('moveend', bars);
+  put(knownL, S.known); draw(); whole(); $('where').textContent = '';
+  // a place carried over from another page, if it is on this stretch
+  const q = new URLSearchParams(location.search), at = (q.get('at') || '').split(',').map(Number), on = p => p.at.has(cellOf(to(at)));
+  if (at.length === 2 && at.every(Number.isFinite) && [...days, ...wide].some(on)) {
+    map.getView().setCenter(to(at)); map.getView().setResolution(Math.max(10, Math.min(+q.get('res') || 60, 400)));
+    if (!days.some(on)) $('layer').value = wide[0].id;
+  }
+  pick(); map.on('moveend', bars);
+  window.estinelAt = () => { const v = map.getView(), [lon, lat] = from(v.getCenter()); return { lon, lat, res: v.getResolution(), ...($('layer').value === 'days' && { date: days[dayI].date }) }; };
   map.on('pointermove', e => { if (e.dragging) return; const [x, y] = from(e.coordinate); $('where').textContent = `${dm(y, 'NS')} ${dm(x, 'EW')}. Image: ${seenAt(e.coordinate)}`; });
   map.on('click', e => {
     const p = map.forEachFeatureAtPixel(e.pixel, f => f.get('p'), { hitTolerance: 6, layerFilter: l => l === pointL });
