@@ -47,6 +47,7 @@
   <button id="fwd" title="Next day with an image in view" aria-label="Next day with an image in view">&rsaquo;</button></span>
   <select id="base" aria-label="Background"><option value="day">Background: that day</option><option value="esri">Background: detailed, undated</option></select>
   <select id="look" aria-label="Image contrast"><option value="best">Contrast: best for each</option><option value="q128">Contrast: Bright</option><option value="histeq">Contrast: Strong</option><option value="stretch">Contrast: Natural</option></select>
+  <label><input type="checkbox" id="coast" checked> coastline</label>
   <span id="status" role="status"></span>
   <a href="catalog-browser.html">Image browser</a>
 </header>
@@ -83,7 +84,27 @@ const dayLayer = new ol.layer.Tile(), esriLayer = new ol.layer.Tile({ source: ne
   maxZoom: 17, crossOrigin: 'anonymous', attributions: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }) });
 const images = new ol.layer.Group(), dots = new ol.layer.Vector({ zIndex: 10, source: new ol.source.Vector(), declutter: true });
 const popup = new ol.Overlay({ element: $('popup'), offset: [0, -12], positioning: 'bottom-center', autoPan: { margin: 20 } });
-const map = new ol.Map({ target: 'map', layers: [esriLayer, dayLayer, images, dots], overlays: [popup],
+// the coast, ice shelves included, stays in sight over cloud: drawn above the images
+const edge = (color, width) => new ol.style.Style({ stroke: new ol.style.Stroke({ color, width }) });
+const coast = new ol.layer.Vector({ zIndex: 5, source: new ol.source.Vector({ attributions: 'Coastline: SCAR Antarctic Digital Database, Natural Earth' }), style: [edge('#111827b0', 3.5), edge('#ff4fa3', 1.5)] });
+let coastLines = [];     // longitude, latitude
+function drawCoast() {
+  const s = coast.getSource(); s.clear();
+  s.addFeature(new ol.Feature(new ol.geom.MultiLineString(coastLines.filter(l => crs === 'EPSG:3857' || l[0][1] < -40).map(l => l.map(here).filter(p => p.every(isFinite))))));
+}
+async function loadCoast() {
+  const j = await fetch('coast.json').then(r => r.json());
+  for (const { scale, lines } of [j.antarctica, j.elsewhere]) for (const v of lines) {
+    let x = 0, y = 0, line = [];
+    for (let i = 0; i < v.length; i += 2) {
+      if (i && Math.abs(v[i]) > 180 * scale) { if (line.length > 1) coastLines.push(line); line = []; }   // over the date line
+      x += v[i]; y += v[i + 1]; line.push([x / scale, y / scale]);
+    }
+    if (line.length > 1) coastLines.push(line);
+  }
+  drawCoast();
+}
+const map = new ol.Map({ target: 'map', layers: [esriLayer, dayLayer, images, coast, dots], overlays: [popup],
   controls: ol.control.defaults.defaults().extend([new ol.control.ScaleLine()]) });
 
 // NASA's daily global image, served ready-made in both map projections
@@ -107,7 +128,7 @@ function setView(c, ll, resolution, turn) {
     minResolution: 2, maxResolution: c === 'EPSG:3031' ? 32768 : 156543, constrainResolution: false,
     multiWorld: true }));
   $('v3031').setAttribute('aria-pressed', c === 'EPSG:3031'); $('v3857').setAttribute('aria-pressed', c === 'EPSG:3857');
-  closePopup(); setBase(); drawDots(); refresh();
+  closePopup(); setBase(); drawDots(); drawCoast(); refresh();
 }
 
 // newest image on or before the chosen date, unless one was stepped to
@@ -326,7 +347,8 @@ function setDay(d) { day = Math.min(d, today); pinned = {}; $('date').value = is
 $('date').onchange = () => { if ($('date').value) setDay(dayOf($('date').value)); };
 for (const [id, step] of [['back', -1], ['fwd', 1]]) $(id).onclick = () => { const d = nextDay(step); if (d !== null) setDay(d); };
 $('tl').onclick = () => { tlOpen = !tlOpen; drawTimeline(); }; $('span').onchange = drawTimeline; $('clearonly').onchange = () => say(); addEventListener('resize', drawTimeline);
-$('base').onchange = setBase; $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
+$('base').onchange = setBase; $('coast').onchange = () => coast.setVisible($('coast').checked);
+loadCoast().catch(e => console.warn('no coastline', e)); $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
 const toCasey = () => setView('EPSG:3031', CASEY, 700, true);
 $('casey').onclick = toCasey;
 $('v3031').onclick = () => setView('EPSG:3031', [0, -90], 5.6e6 / Math.min(...map.getSize()));

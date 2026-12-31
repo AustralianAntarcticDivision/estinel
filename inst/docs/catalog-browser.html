@@ -204,7 +204,7 @@
         rating: params.get('rating')?.split(',').filter(Boolean) || null,
         crosshair: params.get('crosshair') === 'true',
         thumbnails: params.get('thumbnails') !== 'false',
-        sort: params.get('sort') || 'recent'
+        sort: params.get('sort') || 'alphabetical'
       };
     };
 
@@ -222,7 +222,7 @@
       if (state.rating && state.rating.length > 0) params.set('rating', state.rating.join(','));
       if (state.crosshair) params.set('crosshair', 'true');
       if (!state.thumbnails) params.set('thumbnails', 'false');
-      if (state.sort !== 'recent') params.set('sort', state.sort);
+      if (state.sort !== 'alphabetical') params.set('sort', state.sort);
       
       const url = new URL(window.location.href);
       url.search = params.toString();
@@ -434,7 +434,7 @@
       const [clickCoords, setClickCoords] = useState(null); // {x, y, pixel, projected, lonlat}
       const [showClickPopup, setShowClickPopup] = useState(false);
       const [clickPopupPos, setClickPopupPos] = useState({ x: 0, y: 0 });
-      const [locationSort, setLocationSort] = useState('recent'); // 'recent' or 'alphabetical'
+      const [locationSort, setLocationSort] = useState('alphabetical'); // 'recent' or 'alphabetical'
       const [purposeFilters, setPurposeFilters] = useState([]); // Empty = show all
       const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
       const [userId] = useState(() => {
