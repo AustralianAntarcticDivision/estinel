@@ -332,6 +332,13 @@
         .map(l => ({ loc: l, newest: newestDate(l) }))
         .sort((a, b) => a.newest < b.newest ? 1 : a.newest > b.newest ? -1 : a.loc.name.localeCompare(b.loc.name));
       const pick = (loc) => { onPick(loc); onClose(); };
+      // the hovered site, and near Casey one label for each group of close dots
+      const labelled = dots.filter(d => d.loc.id === hover);
+      if (view === 'casey') {
+        dots.forEach(d => {
+          if (!labelled.some(o => Math.hypot(o.p[0] - d.p[0], o.p[1] - d.p[1]) < 18)) labelled.push(d);
+        });
+      }
       const color = (l) => l.id === selected?.id ? '#facc15' : l.near_casey ? '#fb923c' : '#60a5fa';
 
       return (
@@ -361,9 +368,9 @@
                     <title>{loc.name}, newest {newestDate(loc)}</title>
                   </circle>
                 ))}
-                {dots.filter(d => d.loc.id === hover).map(({ loc, p }) => (
+                {labelled.map(({ loc, p }) => (
                   <text key={loc.id} x={p[0] + (p[0] > MAP_W * 0.7 ? -12 : 12)} y={p[1] - 10} fill="#f9fafb" fontSize="15"
-                    textAnchor={p[0] > MAP_W * 0.7 ? 'end' : 'start'} stroke="#111827" strokeWidth="3" paintOrder="stroke" pointerEvents="none">{loc.name}</text>
+                    textAnchor={p[0] > MAP_W * 0.7 ? 'end' : 'start'} stroke="#111827" strokeWidth="3" paintOrder="stroke" pointerEvents="none">{loc.name.replace(/_/g, ' ')}</text>
                 ))}
               </svg>
               <div className="md:w-72 overflow-y-auto border-l border-gray-700 text-sm" style={{ maxHeight: '75vh' }}>
