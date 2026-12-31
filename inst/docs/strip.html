@@ -140,6 +140,7 @@ function whole() {      // north up; the daily images may cover only part of the
 }
 
 // the points, and taking them away as a table
+function dms(v, h) { const t = Math.round(Math.abs(v) * 3600), two = n => String(n).padStart(2, '0'); return `${Math.floor(t / 3600)}°${two(Math.floor(t / 60) % 60)}'${two(t % 60)}"${v < 0 ? h[1] : h[0]}`; }
 function dm(v, h) { let a = Math.abs(v), d = Math.floor(a), m = ((a - d) * 60).toFixed(2); if (+m >= 60) { d++; m = '0.00'; } return `${d}°${m.padStart(5, '0')}'${v < 0 ? h[1] : h[0]}`; }
 const lat = p => dm(p.lat, 'NS'), lon = p => dm(p.lon, 'EW');
 function save() { try { localStorage.setItem(KEY, JSON.stringify({ layer: $('layer').value, day: days[dayI]?.id, off: Object.keys(SHOW).filter(id => !$(id).checked) })); } catch {} }
@@ -156,7 +157,7 @@ function draw() {
     el('td', {}, ...(p.days?.length ? p.days.map(id => el('button', { className: 'day', textContent: short(id), title: `Open ${niceId(id)} at ${p.name}`, onclick: () => openDay(p, id) })) : [p.date])), el('td', { className: 'why', textContent: p.why }),
     el('td', {}, el('button', { textContent: 'Find', ariaLabel: 'Find ' + p.name, onclick: () => find(p) })))));
 }
-const COLS = ['name', 'latitude', 'longitude', 'lat_decimal', 'lon_decimal', 'image', 'note'], rows = () => points.map(p => [p.name, lat(p), lon(p), p.lat.toFixed(5), p.lon.toFixed(5), p.date, p.why]);
+const COLS = ['name', 'latitude', 'longitude', 'lat_dms', 'lon_dms', 'lat_decimal', 'lon_decimal', 'image', 'note'], rows = () => points.map(p => [p.name, lat(p), lon(p), dms(p.lat, 'NS'), dms(p.lon, 'EW'), p.lat.toFixed(5), p.lon.toFixed(5), p.date, p.why]);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // a cell that starts like a formula would run as one in a spreadsheet; numbers are left alone
 const safe = v => { v = String(v); return /^[=+\-@\t\r]/.test(v) && isNaN(v) ? "'" + v : v; };
