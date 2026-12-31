@@ -29,8 +29,18 @@
   <script type="text/babel">
     const { useState, useEffect } = React;
 
-    // UPDATE THIS URL to point to your JSON catalog on Pawsey
-    const CATALOG_URL = 'image-catalog.json';
+    // Sites and image dates; everything about an image follows from those.
+    // (image-catalog.json has the same written out in full, 150 times the size.)
+    const CATALOG_URL = 'map-sites.json';
+    const expandSites = ({ base, collection, sites }) => ({ locations: sites.map(({ days, size, ...site }) => ({
+      ...site,
+      images: days.map(d => {
+        const date = new Date(d * 864e5).toISOString().slice(0, 10);
+        const id = `${collection}/${date.replaceAll('-', '/')}/${site.name}_${date}`;
+        const views = (root) => ({ view_q128: `${root}/${id}_q128.png`, view_hist: `${root}/${id}_histeq.png`, view_stretch: `${root}/${id}_stretch.png` });
+        return { id, url: views(base), thumbnail: views(`${base}/thumbs`), download: `${base}/${id}.tif`, date };
+      })
+    })) });
 
     // Sample data for testing (remove this when using real catalog)
     const SAMPLE_DATA = {
@@ -988,7 +998,7 @@ ${url}`);
             return response.json();
           })
           .then(catalog => {
-            setData(catalog);
+            setData(expandSites(catalog));
             setLoading(false);
           })
           .catch(err => {
