@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Satellite Image Browser with Ratings</title>
+  <title>estinel image browser</title>
   <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
   <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
@@ -20,10 +20,11 @@
     }
   </script>
   <style>
-    body { margin: 0; padding: 0; overflow: hidden; }
+    html, body { height: 100%; } body { margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #111827; } #root { flex: 1; min-height: 0; }
   </style>
 </head>
 <body>
+  <script src="nav.js"></script>
   <div id="root"></div>
 
   <script type="text/babel">
@@ -174,6 +175,7 @@
     // URL SHARING UTILITIES
     // ============================================================================
 
+    const WIDE = window.innerWidth >= 768;      // on a phone the image comes first, thumbnails on request
     const parseUrlParams = () => {
       const params = new URLSearchParams(window.location.search);
       const hash = window.location.hash.slice(1);
@@ -203,7 +205,7 @@
         purpose: params.get('purpose')?.split(',').filter(Boolean) || null,
         rating: params.get('rating')?.split(',').filter(Boolean) || null,
         crosshair: params.get('crosshair') === 'true',
-        thumbnails: params.get('thumbnails') !== 'false',
+        thumbnails: params.has('thumbnails') ? params.get('thumbnails') !== 'false' : WIDE,
         sort: params.get('sort') || 'alphabetical'
       };
     };
@@ -367,9 +369,7 @@
                 <span style={{ color: '#60a5fa' }}>●</span> other{' '}
                 <span style={{ color: '#facc15' }}>●</span> open now
               </span>
-              <a href="map.html" className="ml-auto px-3 py-1 rounded text-sm bg-blue-600 border border-blue-500 hover:bg-blue-500">Zoomable map</a>
-              <a href="strip.html" className="px-3 py-1 rounded text-sm bg-gray-700 border border-gray-600 hover:bg-gray-600">Casey to Shackleton coast</a>
-              <button onClick={onClose} className="px-3 py-1 rounded text-sm bg-gray-700 border border-gray-600 hover:bg-gray-600">Close</button>
+              <button onClick={onClose} className="ml-auto px-3 py-1 rounded text-sm bg-gray-700 border border-gray-600 hover:bg-gray-600">Close</button>
             </div>
             <div className="flex flex-col md:flex-row min-h-0">
               <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="flex-1 min-w-0 bg-gray-900" style={{ maxHeight: '75vh' }}>
@@ -410,7 +410,7 @@
       const [viewMode, setViewMode] = useState('single');
       const [compareIndices, setCompareIndices] = useState([0, 1]);
       const [sliderPosition, setSliderPosition] = useState(50);
-      const [showThumbnails, setShowThumbnails] = useState(true);
+      const [showThumbnails, setShowThumbnails] = useState(WIDE);
       const [showHelp, setShowHelp] = useState(false);
       const [showCrosshair, setShowCrosshair] = useState(false);
       const [viewType, setViewType] = useState(null);
@@ -1269,7 +1269,7 @@ ${url}`);
             setLocationSort(urlParams.sort);
           }
           
-          if (urlParams.mode === 'single') {
+          if (!urlParams.mode || urlParams.mode === 'single') {
             if (urlParams.date) {
               // Find in FILTERED images, not currentImages
               const imgIndex = filteredImages.findIndex(img => img.date === urlParams.date);
@@ -1408,9 +1408,12 @@ ${url}`);
         }
       };
 
+      // what the top bar takes to the other pages
+      window.estinelAt = () => selectedLocation ? { site: selectedLocation.name, lon: selectedLocation.lon, lat: selectedLocation.lat, res: 40, date: currentImage?.date } : {};
+
       if (loading) {
         return (
-          <div className="flex items-center justify-center h-screen bg-gray-900 text-gray-100">
+          <div className="flex items-center justify-center h-full bg-gray-900 text-gray-100">
             <div className="text-center">
               <div className="text-xl mb-2">Loading image catalog...</div>
               <div className="text-sm text-gray-400">Fetching from {CATALOG_URL}</div>
@@ -1425,23 +1428,23 @@ ${url}`);
       const stats = getRatingStats();
 
       return (
-        <div className="flex flex-col h-screen bg-gray-900 text-gray-100">
+        <div className="flex flex-col h-full bg-gray-900 text-gray-100">
           {showMap && (
             <SiteMap locations={data.locations} isActive={locationMatchesPurpose} selected={selectedLocation}
               onPick={handleLocationChange} onClose={() => setShowMap(false)} />
           )}
           {/* Header */}
-          <div className="bg-gray-800 border-b border-gray-700 p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <h1 className="text-xl font-bold">Satellite Image Browser{(() => { const p = parseUrlParams(); return (p.location || p.date) ? <span className="ml-2 text-xs bg-blue-600 px-2 py-1 rounded">📎 Shared View</span> : null; })()}</h1>
+          <div className="bg-gray-800 border-b border-gray-700 px-3 py-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+                {(() => { const p = parseUrlParams(); return (p.location || p.date) ? <span className="text-xs bg-blue-600 px-2 py-1 rounded">Linked view</span> : null; })()}
                 
                 <button
                   onClick={() => setLocationSort(prev => prev === 'recent' ? 'alphabetical' : 'recent')}
                   className="bg-gray-700 text-gray-100 px-3 py-2 rounded border border-gray-600 hover:bg-gray-600 text-sm"
                   title={`Currently sorted by: ${locationSort === 'recent' ? 'Most Recent' : 'Alphabetical'}`}
                 >
-                  Sort: {locationSort === 'recent' ? '📅 Recent' : '🔤 A-Z'}
+                  Sort: {locationSort === 'recent' ? 'Recent' : 'A-Z'}
                 </button>
                 
                 <button
@@ -1449,7 +1452,7 @@ ${url}`);
                   className="bg-gray-700 text-gray-100 px-3 py-2 rounded border border-gray-600 hover:bg-gray-600 text-sm"
                   title="Show the sites on a map"
                 >
-                  🗺️ Map
+                  Pick a site
                 </button>
                 
                 {getAllPurposes().length > 1 && (
@@ -1518,7 +1521,7 @@ ${url}`);
                 <select
                   value={selectedLocation?.id || ''}
                   onChange={(e) => handleLocationChange(getSortedLocations().find(l => l.id === e.target.value))}
-                  className="bg-gray-700 text-gray-100 px-3 py-2 rounded border border-gray-600"
+                  className="min-w-0 max-w-full bg-gray-700 text-gray-100 px-3 py-2 rounded border border-gray-600"
                 >
                   {getSortedLocations().map(loc => {
                     const maxDate = loc.images.length > 0 
@@ -1562,7 +1565,7 @@ ${url}`);
                     onClick={() => setShowFilterDropdown(!showFilterDropdown)}
                     className="bg-gray-700 text-gray-100 px-3 py-2 rounded border border-gray-600 hover:bg-gray-600"
                   >
-                    Filter Images ({ratingFilters.length}/4)
+                    Ratings ({ratingFilters.length}/4)
                   </button>
                   
                   {showFilterDropdown && (
@@ -1617,7 +1620,7 @@ ${url}`);
                 </div>
               </div>
               
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setIsPlaying(!isPlaying)}
                   className={`p-2 rounded ${isPlaying ? 'bg-green-600' : 'bg-gray-700'} hover:bg-green-700`}
@@ -1951,9 +1954,9 @@ ${url}`);
 
           <div className="flex flex-1 overflow-hidden">
             {/* Main viewer */}
-            <div className="flex-1 flex flex-col">
+            <div className="flex-1 min-w-0 flex flex-col">
               {/* Image display */}
-              <div className="flex-1 bg-black flex items-center justify-center p-4 overflow-auto">
+              <div className="flex-1 bg-black flex p-4 overflow-auto" style={{ alignItems: 'safe center', justifyContent: 'safe center' }}>
                 {viewMode === 'single' ? (
                   <div className="relative">
                     <img

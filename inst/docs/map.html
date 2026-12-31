@@ -17,7 +17,7 @@
   button:disabled { opacity: .4; cursor: default; }
   button[aria-pressed=true] { background: #2563eb; border-color: #3b82f6; }
   input[type=date] { color-scheme: dark; }
-  a { color: #93c5fd; } header a { color: inherit; text-decoration: none; } header .push { margin-left: auto; }
+  a { color: #93c5fd; } header a { color: inherit; text-decoration: none; }
   #map { flex: 1; min-height: 0; background: #0b1220; }
   #wrap { flex: 1; min-height: 0; position: relative; display: flex; }
   /* over the map, not beside it: resizing the map would change what is in view */
@@ -35,8 +35,8 @@
 </style>
 </head>
 <body>
+<script src="nav.js"></script>
 <header>
-  <strong>estinel map</strong>
   <button id="casey">Casey</button>
   <button id="v3031">Antarctica</button>
   <button id="v3857">World</button>
@@ -49,8 +49,6 @@
   <select id="look" aria-label="Image contrast"><option value="best">Contrast: best for each</option><option value="q128">Contrast: Bright</option><option value="histeq">Contrast: Strong</option><option value="stretch">Contrast: Natural</option></select>
   <label><input type="checkbox" id="coast" checked> coastline</label>
   <span id="status" role="status"></span>
-  <a class="push" href="strip.html">Casey to Shackleton coast</a>
-  <a href="catalog-browser.html">Image browser</a>
 </header>
 <div id="wrap"><div id="map"></div>
 <div id="timeline"><div class="bar"><button id="tl" aria-expanded="true">Timeline</button>
@@ -374,6 +372,13 @@ function goRegion(name) {
 }
 $('region').onchange = () => { goRegion($('region').value); $('region').value = ''; };
 $('find').onchange = () => { const s = sites.find(t => t.name.replaceAll('_', ' ') === $('find').value); if (s) { goTo(s); $('find').value = ''; } };
+
+// what the top bar takes to the other pages: the view, and the site nearest its centre
+window.estinelAt = () => {
+  const v = map.getView(), [lon, lat] = ol.proj.toLonLat(v.getCenter(), crs), res = v.getResolution() * (crs === 'EPSG:3857' ? Math.cos(lat * Math.PI / 180) : 1), box = v.calculateExtent();
+  const near = sites.filter(s => ol.extent.containsCoordinate(box, here([s.lon, s.lat]))).map(s => [ol.sphere.getDistance([s.lon, s.lat], [lon, lat]), s]).sort((a, b) => a[0] - b[0])[0]?.[1], i = near ? indexFor(near) : -1;
+  return { lon, lat, res, date: iso(i >= 0 && res < 300 ? near.days[i] : day), ...(near && { site: near.name }) };
+};
 
 const h = location.hash.slice(1).split('/');
 if (h.length === 6 && h[5] !== 'now' && dayOf(h[5])) day = Math.min(dayOf(h[5]), today);
