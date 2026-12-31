@@ -63,13 +63,15 @@ catalog_json <- function(x, collection, url_root, near_km = 500) {
 #' The small file both pages read: each site once, its images as days since
 #' 1970-01-01. The pages build image addresses from these, so this is 0.5 MB
 #' where image-catalog.json, with every address written out, is 75 MB.
+#' `clear` has a character for each day: see clear_code().
 sites_json <- function(x, collection, url_root, near_km = 500) {
   x <- x[x$complete, ]
   site <- lapply(split(x, factor(x$location, unique(x$location))), function(s) {
     list(id = s$SITE_ID[1], name = s$location[1], purpose = trimws(strsplit(s$purpose[1], ",")[[1]]),
          lon = round(s$lon[1], 5), lat = round(s$lat[1], 5),
          size = 2 * max(s$radiusx[1], s$radiusy[1]),
-         near_casey = distance_km(s$lon[1], s$lat[1], c(110.5267, -66.2825)) < near_km, days = I(as.integer(s$solarday)))
+         near_casey = distance_km(s$lon[1], s$lat[1], c(110.5267, -66.2825)) < near_km,
+         clear = paste(s$clear, collapse = ""), days = I(as.integer(s$solarday)))
   })
   for (i in seq_along(site)) site[[i]]$purpose <- I(site[[i]]$purpose)
   as.character(jsonlite::toJSON(list(base = url_root, collection = collection, sites = unname(site)), auto_unbox = TRUE, digits = 5))

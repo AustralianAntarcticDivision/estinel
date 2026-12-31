@@ -56,7 +56,7 @@ test_that("an image with a missing view is kept but marked", {
 test_that("catalogue JSON keeps the shape the browser reads", {
   x <- tibble::tibble(location = c("A", "A", "A", "B"), SITE_ID = c("s1", "s1", "s1", "s2"),
                       purpose = c("base,heard", "base,heard", "base,heard", "none"),
-                      lon = c(110.5, 110.5, 110.5, 0), lat = -66.3, radiusx = 3000, radiusy = 2000, complete = c(TRUE, TRUE, FALSE, TRUE),
+                      lon = c(110.5, 110.5, 110.5, 0), lat = -66.3, radiusx = 3000, radiusy = 2000, clear = c("2", "0", "-", "-"), complete = c(TRUE, TRUE, FALSE, TRUE),
                       solarday = D(c("2026-12-28", "2026-12-29", "2026-12-30", "2026-12-29")))
   j <- jsonlite::fromJSON(catalog_json(x, "c", "https://h/b"), simplifyVector = FALSE)$locations
   expect_length(j, 2)
@@ -70,6 +70,7 @@ test_that("catalogue JSON keeps the shape the browser reads", {
   expect_equal(vapply(m$sites, `[[`, "", "name"), c("A", "B"))
   expect_equal(m$sites[[1]]$size, 6000)
   expect_equal(m$base, "https://h/b")
+  expect_equal(vapply(m$sites, `[[`, "", "clear"), c("20", "-"))  # one a day, hidden image left out
   expect_equal(vapply(m$sites, `[[`, "", "id"), vapply(j, `[[`, "", "id"))
   expect_true(m$sites[[1]]$near_casey)
   expect_equal(m$sites[[1]]$purpose, list("base", "heard"))
@@ -80,4 +81,22 @@ test_that("catalogue JSON keeps the shape the browser reads", {
   expect_equal(im$url$view_hist, "https://h/b/c/2026/12/29/A_2026-12-29_histeq.png")
   expect_equal(im$thumbnail$view_q128, "https://h/b/thumbs/c/2026/12/29/A_2026-12-29_q128.png")
   expect_equal(im$download, "https://h/b/c/2026/12/29/A_2026-12-29.tif")
+})
+
+test_that("clear days are the ones that show the same ground", {
+  set.seed(1)
+  smooth <- function(m) box_mean(m, matrix(25, 75, 75))
+  fine <- outer(1:75, 1:75, function(i, j) +(abs(i - j) <= 1))
+  ground <- smooth(matrix(runif(75^2, 0, 255), 75)); scale <- function(m) 40 + 150 * (m - min(m)) / diff(range(m))
+  clear <- lapply(1:20, function(i) c(scale(ground) * runif(1, .5, 1) + rnorm(75^2)))      # same ground, any brightness
+  cloud <- lapply(1:20, function(i) c(scale(fine %*% matrix(runif(75^2), 75) %*% fine)))
+  empty <- list(rep(0, 75^2))
+  g <- do.call(rbind, c(clear, cloud, empty)); days <- seq(1, by = 5, length.out = 41)
+  code <- clear_code(ground_match(g, days))
+  expect_equal(code, c(rep("2", 20), rep("0", 21)))
+  # the same cloud on neighbouring days is not ground
+  expect_true(all(ground_match(g[rep(21, 7), ], 1:7 / 10) < 0))
+  # a surface that never repeats cannot be judged
+  expect_equal(unique(clear_code(ground_match(do.call(rbind, cloud), days[1:20]))), "-")
+  expect_equal(clear_code(c(NA, .9, .1)), c("-", "2", "-"))  # too few images
 })

@@ -13,6 +13,9 @@ set_gdal_envs()
 cfg <- estinel_config()
 workers <- as.integer(Sys.getenv("ESTINEL_WORKERS", "6"))
 
+# thumbnails already fetched; safe to delete, the next run fetches them again
+thumbs <- normalizePath(file.path(tar_config_get("store"), "user", "thumbs"), mustWork = FALSE)
+
 tar_option_set(
   controller = if (workers > 1) crew::crew_controller_local(workers = workers, seconds_idle = 60),
   format = "qs",
@@ -43,6 +46,10 @@ list(
   tar_target(years, {marked; list_years(vsi_root(cfg), cfg$collection)}, deployment = "main"),
   tar_target(images, list_images(vsi_root(cfg), cfg$collection, years), pattern = map(years)),
   tar_target(catalog, make_catalog(images, read_locations()), deployment = "main"),
-  tar_target(published, publish_catalog(catalog, vsi_root(cfg), cfg$collection, url_root(cfg)),
+  # which images show the ground, for the map's timeline
+  tar_target(by_site, unname(split(catalog, catalog$location)), iteration = "list", deployment = "main"),
+  tar_target(clear, site_clear(by_site, vsi_root(cfg), cfg$collection, thumbs), pattern = map(by_site)),
+  tar_target(published, publish_catalog(dplyr::left_join(catalog, clear, by = c("location", "solarday")),
+                                        vsi_root(cfg), cfg$collection, url_root(cfg)),
              deployment = "main")
 )
