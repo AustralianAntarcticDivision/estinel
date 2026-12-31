@@ -48,6 +48,7 @@
   <select id="base" aria-label="Background"><option value="day">Background: that day</option><option value="esri">Background: detailed, undated</option></select>
   <select id="look" aria-label="Image contrast"><option value="best">Contrast: best for each</option><option value="q128">Contrast: Bright</option><option value="histeq">Contrast: Strong</option><option value="stretch">Contrast: Natural</option></select>
   <label><input type="checkbox" id="coast" checked> coastline</label>
+  <label><input type="checkbox" id="area" checked> <span style="display:inline-block;width:14px;height:9px;border:2px dashed #facc15"></span> Coast page area</label>
   <span id="status" role="status"></span>
 </header>
 <div id="wrap"><div id="map"></div>
@@ -91,6 +92,12 @@ function drawCoast() {
   const s = coast.getSource(); s.clear();
   s.addFeature(new ol.Feature(new ol.geom.MultiLineString(coastLines.filter(l => crs === 'EPSG:3857' || l[0][1] < -40).map(l => l.map(here).filter(p => p.every(isFinite))))));
 }
+// the stretch the Coast page covers: the outline of its newest clear image (longitude, latitude)
+const AREA = [[111.297,-66.452],[111.463,-66.62],[110.179,-66.813],[110.022,-66.643],[109.16,-66.765],[109.011,-66.593],[108.146,-66.709],[108.004,-66.537],[107.136,-66.646],[107.003,-66.473],[106.133,-66.576],[106.007,-66.402],[105.136,-66.499],[105.018,-66.325],[104.146,-66.416],[104.036,-66.24],[103.163,-66.326],[103.062,-66.149],[102.189,-66.228],[102.095,-66.052],[99.904,-66.224],[99.828,-66.046],[98.949,-66.105],[98.881,-65.927],[98.005,-65.98],[97.943,-65.801],[97.07,-65.848],[97.017,-65.669],[96.147,-65.71],[96.1,-65.531],[95.234,-65.566],[95.194,-65.387],[94.332,-65.417],[94.145,-64.34],[94.454,-64.33],[94.462,-64.375],[94.669,-64.368],[94.893,-64.45],[95.204,-64.438],[95.213,-64.483],[96.075,-64.582],[96.201,-64.666],[96.514,-64.651],[96.49,-64.562],[96.673,-64.462],[96.88,-64.452],[96.945,-64.313],[97.048,-64.307],[97.074,-64.396],[97.896,-64.349],[97.953,-64.527],[98.778,-64.475],[98.842,-64.653],[99.669,-64.595],[99.739,-64.772],[100.568,-64.709],[100.646,-64.885],[101.889,-64.78],[101.976,-64.956],[102.804,-64.879],[102.899,-65.054],[103.727,-64.971],[103.829,-65.146],[104.657,-65.058],[104.765,-65.232],[105.593,-65.137],[105.709,-65.311],[106.535,-65.211],[106.658,-65.384],[107.482,-65.278],[107.613,-65.45],[108.435,-65.338],[108.572,-65.509],[109.392,-65.392],[109.537,-65.562],[110.353,-65.439],[110.505,-65.608],[111.318,-65.479],[111.801,-65.982],[111.389,-66.049],[111.718,-66.385],[111.297,-66.452]];
+const area = new ol.layer.Vector({ zIndex: 6, source: new ol.source.Vector(), style: f => [edge('#111827b0', 4), new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#facc15', width: 2, lineDash: [8, 6] }),
+  text: new ol.style.Text({ text: 'Coast page: Casey to Shackleton', placement: 'point', overflow: true, font: '600 13px system-ui, sans-serif', fill: new ol.style.Fill({ color: '#fde68a' }), stroke: new ol.style.Stroke({ color: '#111827', width: 3 }) }) })] });
+function drawArea() { area.getSource().clear(); area.getSource().addFeature(new ol.Feature(new ol.geom.Polygon([AREA.map(here)]))); }
+const inArea = ll => area.getVisible() && area.getSource().getFeatures()[0].getGeometry().intersectsCoordinate(here(ll));
 async function loadCoast() {
   const j = await fetch('coast.json').then(r => r.json());
   for (const { scale, lines } of [j.antarctica, j.elsewhere]) for (const v of lines) {
@@ -103,7 +110,7 @@ async function loadCoast() {
   }
   drawCoast();
 }
-const map = new ol.Map({ target: 'map', layers: [esriLayer, dayLayer, images, coast, dots], overlays: [popup],
+const map = new ol.Map({ target: 'map', layers: [esriLayer, dayLayer, images, coast, area, dots], overlays: [popup],
   controls: ol.control.defaults.defaults().extend([new ol.control.ScaleLine()]) });
 
 // NASA's daily global image, served ready-made in both map projections
@@ -127,7 +134,7 @@ function setView(c, ll, resolution, turn) {
     minResolution: 2, maxResolution: c === 'EPSG:3031' ? 32768 : 156543, constrainResolution: false,
     multiWorld: true }));
   $('v3031').setAttribute('aria-pressed', c === 'EPSG:3031'); $('v3857').setAttribute('aria-pressed', c === 'EPSG:3857');
-  closePopup(); setBase(); drawDots(); drawCoast(); refresh();
+  closePopup(); setBase(); drawDots(); drawCoast(); drawArea(); refresh();
 }
 
 // newest image on or before the chosen date, unless one was stepped to
@@ -313,6 +320,7 @@ function showPopup(ll, s) {
     }
     if (i >= 0) box.append(link('Open in the image browser', 'catalog-browser.html?' + new URLSearchParams({ location: s.name, date: iso(d) })));
   }
+  if (inArea(ll)) box.append(el('p', {}, el('a', { href: 'strip.html?' + new URLSearchParams({ at: ll.map(v => v.toFixed(4)).join(), res: 40 }), textContent: 'Open this spot on the Coast page' })));
   box.append(link(s ? 'All bands here, in rangefinder' : 'Find Sentinel-2 here, in rangefinder', rangefinder(ll, d)));
   box.hidden = false; popup.setPosition(here(ll));
 }
@@ -346,7 +354,7 @@ function setDay(d) { day = Math.min(d, today); pinned = {}; $('date').value = is
 $('date').onchange = () => { if ($('date').value) setDay(dayOf($('date').value)); };
 for (const [id, step] of [['back', -1], ['fwd', 1]]) $(id).onclick = () => { const d = nextDay(step); if (d !== null) setDay(d); };
 $('tl').onclick = () => { tlOpen = !tlOpen; drawTimeline(); }; $('span').onchange = drawTimeline; $('clearonly').onchange = () => say(); addEventListener('resize', drawTimeline);
-$('base').onchange = setBase; $('coast').onchange = () => coast.setVisible($('coast').checked);
+$('base').onchange = setBase; $('coast').onchange = () => coast.setVisible($('coast').checked); $('area').onchange = () => area.setVisible($('area').checked);
 loadCoast().catch(e => console.warn('no coastline', e)); $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
 const toCasey = () => setView('EPSG:3031', CASEY, 700, true);
 $('casey').onclick = toCasey;
