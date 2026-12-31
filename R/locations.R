@@ -1,6 +1,7 @@
 # The sites. inst/extdata/locations.csv is public; ESTINEL_PRIVATE_LOCATIONS
-# (default locations-private.csv, gitignored) holds coordinates that must not
-# be committed. Same columns in both; blank resolution/radius take the defaults.
+# (default locations-private.csv, gitignored) holds the emperor colonies, which
+# come from other people's spreadsheets. Same columns in both; blank
+# resolution/radius take the defaults.
 
 read_locations <- function(public = "inst/extdata/locations.csv",
                            private = Sys.getenv("ESTINEL_PRIVATE_LOCATIONS", "locations-private.csv")) {
@@ -10,9 +11,7 @@ read_locations <- function(public = "inst/extdata/locations.csv",
          " (set ESTINEL_PRIVATE_LOCATIONS= to run without it)")
   }
   files <- c(public, if (nzchar(private)) private)
-  x <- dplyr::bind_rows(lapply(files, utils::read.csv, stringsAsFactors = FALSE), .id = "file")
-  x$private <- x$file == "2"  # coordinates of these are left out of the catalogue
-  x$file <- NULL
+  x <- dplyr::bind_rows(lapply(files, utils::read.csv, stringsAsFactors = FALSE))
   finish_locations(x)
 }
 

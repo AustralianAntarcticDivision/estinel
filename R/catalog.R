@@ -30,7 +30,7 @@ parse_images <- function(files) {
 }
 
 make_catalog <- function(images, locations) {
-  x <- dplyr::inner_join(images, locations[c("location", "SITE_ID", "purpose", "lon", "lat", "private")], by = "location")
+  x <- dplyr::inner_join(images, locations[c("location", "SITE_ID", "purpose", "lon", "lat")], by = "location")
   orphans <- setdiff(images$location, locations$location)
   if (length(orphans)) message("in the bucket but not a current location: ", paste(orphans, collapse = ", "))
   dplyr::arrange(dplyr::distinct(x, location, solarday, .keep_all = TRUE), location, solarday)
@@ -47,8 +47,8 @@ catalog_json <- function(x, collection, url_root, near_km = 500) {
   site <- vapply(split(seq_len(nrow(x)), factor(x$location, unique(x$location))), function(i) {
     purpose <- trimws(strsplit(x$purpose[i[1]], ",")[[1]])
     k <- i[1]
-    # for the map: position (public sites only) and whether it is near Casey
-    where <- if (x$private[k]) "" else sprintf('"lon":%.5f,"lat":%.5f,', x$lon[k], x$lat[k])
+    # for the map: position and whether it is near Casey
+    where <- sprintf('"lon":%.5f,"lat":%.5f,', x$lon[k], x$lat[k])
     near <- distance_km(x$lon[k], x$lat[k], c(110.5267, -66.2825)) < near_km
     sprintf('{"id":%s,"name":%s,"purpose":%s,%s"near_casey":%s,"images":[\n%s\n]}', q(x$SITE_ID[i[1]]), q(x$location[i[1]]),
             jsonlite::toJSON(purpose), where,
