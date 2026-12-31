@@ -23,8 +23,8 @@
   /* over the map, not beside it: resizing the map would change what is in view */
   #timeline { position: absolute; left: 0; right: 0; bottom: 0; background: #111827e0; border-top: 1px solid #4b5563; padding: 4px 12px; font-size: 12px; }
   #timeline .bar { display: flex; gap: 8px; align-items: center; } #timeline .bar button, #timeline .bar select { font-size: 12px; padding: 1px 6px; }
-  #timeline svg { display: block; width: 100%; } #timeline text { fill: #d1d5db; font-size: 11px; }
-  #timeline g.day { cursor: pointer; } #timeline g.day:hover circle { stroke: #fff; stroke-width: 2; }
+  #tlsvg { display: block; width: 100%; } #timeline .bar { flex-wrap: wrap; } #timeline .key { color: #9ca3af; } #timeline .key svg { vertical-align: -2px; } #timeline text { fill: #d1d5db; font-size: 11px; }
+  #timeline g.day { cursor: pointer; } #timeline g.day:hover .dot { stroke: #fff; stroke-width: 2; }
   .ol-scale-line, .ol-attribution { margin-bottom: var(--timeline, 0px); }
   #popup { background: #1f2937; border: 1px solid #4b5563; border-radius: 6px; padding: 10px 12px; min-width: 230px; }
   #popup h2 { font-size: 15px; margin: 0 22px 6px 0; } #popup p { margin: 6px 0 0; }
@@ -52,6 +52,8 @@
 <div id="wrap"><div id="map"></div>
 <div id="timeline"><div class="bar"><button id="tl" aria-expanded="true">Timeline</button>
   <select id="span" aria-label="Length of timeline"><option value="60">2 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
+  <label><input type="checkbox" id="clearonly"> skip cloudy days</label>
+  <span class="key"><svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="#7dd3fc"/></svg>clear <svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="#3b6b8f"/></svg>partly <svg width="12" height="12"><circle cx="6" cy="6" r="2.5" fill="none" stroke="#6b7280"/></svg>cloudy <svg width="12" height="12"><circle cx="6" cy="6" r="3" fill="#a78bfa"/></svg>can't tell</span>
   <span id="tlnote"></span></div><svg id="tlsvg" role="img" aria-label="Days with an image, for each site in view"></svg></div></div>
 <div id="popup" hidden></div>
 <script>
@@ -139,8 +141,11 @@ function inView() {
 }
 // the nearest day before (-1) or after (1) with an image of a site in view
 function nextDay(step) {
-  let found = null;
-  for (const s of inView()) for (const d of s.days) {
+  // skipping cloud: sites that cannot be judged count only if there are no others
+  let found = null; const skip = $('clearonly').checked, seen = inView(), judged = seen.some(s => s.clear.includes('0'));
+  for (const s of seen) for (let i = 0; i < s.days.length; i++) {
+    const d = s.days[i];
+    if (skip && (s.clear[i] === '0' || (judged && s.clear[i] === '-'))) continue;
     if (step < 0 ? d < day && (found === null || d > found) : d > day && (found === null || d < found)) found = d;
   }
   return found;
@@ -195,8 +200,12 @@ function say(t) {
     : `none of the ${seen.length} sites in view imaged this day, showing the newest before it`);
 }
 
-// A row for each site in view, a dot for each day it was imaged. The filled dot
+// A row for each site in view, a dot for each day it was imaged. The ringed dot
 // is the image on the map. Click a dot to go to that day.
+// Clear means the ground matches other days there (R/clear.R): it is not fooled
+// by snow, but cannot judge places where the surface itself moves.
+const SKY = { 2: ['clear', { r: 3.5, fill: '#7dd3fc' }], 1: ['partly clear', { r: 3.5, fill: '#3b6b8f' }],
+  0: ['cloudy', { r: 2.5, fill: '#111827', stroke: '#6b7280' }], '-': ['cannot tell if clear', { r: 3, fill: '#a78bfa' }] };
 const ROWS = 8, svg = (tag, at, ...kids) => {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const k in at) e.setAttribute(k, at[k]);
@@ -225,10 +234,13 @@ function drawTimeline() {
       const y = k * rh + 9, name = s.name.replaceAll('_', ' '), now = s.days[indexFor(s)];
       out.push(svg('text', { x: left, y: y + 4, 'text-anchor': 'end' }, name.length > 22 ? name.slice(0, 21) + '…' : name),
         svg('line', { x1: x(from), x2: x(to), y1: y, y2: y, stroke: '#4b5563' }));
-      for (const d of s.days) if (d >= from && d <= to) {
-        const g = svg('g', { class: 'day', 'data-day': d }, svg('title', {}, `${name}, ${iso(d)}`), svg('circle', { cx: x(d), cy: y, r: d === now ? 5 : 3.5, fill: d === now ? '#facc15' : '#60a5fa' }));
+      s.days.forEach((d, i) => {
+        if (d < from || d > to) return;
+        const [word, look] = SKY[s.clear[i]] || SKY['-'], on = d === now;
+        const g = svg('g', { class: 'day', 'data-day': d }, svg('title', {}, `${name}, ${iso(d)}: ${word}`),
+          svg('circle', { cx: x(d), cy: y, r: 8, fill: 'transparent' }), svg('circle', { class: 'dot', cx: x(d), cy: y, ...look, ...(on ? { r: 5, stroke: '#facc15', 'stroke-width': 2.5 } : {}) }));
         g.onclick = () => setDay(d); out.push(g);
-      }
+      });
     });
     el.replaceChildren(...out);
   }
@@ -311,7 +323,7 @@ map.on('moveend', () => {
 function setDay(d) { day = Math.min(d, today); pinned = {}; $('date').value = iso(day); closePopup(); setBase(); refresh(); map.dispatchEvent('moveend'); }
 $('date').onchange = () => { if ($('date').value) setDay(dayOf($('date').value)); };
 for (const [id, step] of [['back', -1], ['fwd', 1]]) $(id).onclick = () => { const d = nextDay(step); if (d !== null) setDay(d); };
-$('tl').onclick = () => { tlOpen = !tlOpen; drawTimeline(); }; $('span').onchange = drawTimeline; addEventListener('resize', drawTimeline);
+$('tl').onclick = () => { tlOpen = !tlOpen; drawTimeline(); }; $('span').onchange = drawTimeline; $('clearonly').onchange = () => say(); addEventListener('resize', drawTimeline);
 $('base').onchange = setBase; $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
 const toCasey = () => setView('EPSG:3031', CASEY, 700, true);
 $('casey').onclick = toCasey;
@@ -327,6 +339,7 @@ if (h.length === 6 && ['3031', '3857'].includes(h[0]) && h.slice(1, 5).every(v =
 } else toCasey();
 fetch('map-sites.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => {
   sites = j.sites; collection = j.collection;
+  for (const s of sites) s.clear ||= '-'.repeat(s.days.length);
   $('names').replaceChildren(...sites.map(s => el('option', { value: s.name.replaceAll('_', ' ') })));
   drawDots(); refresh();
 }).catch(e => { $('status').textContent = 'Could not load the site list (' + e.message + ')'; });
