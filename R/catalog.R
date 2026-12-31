@@ -17,8 +17,10 @@ list_images <- function(root, collection, year) {
   parse_images(f)
 }
 
-#' Images in a listing. `complete` is FALSE when a view is missing: those are
-#' still catalogued, and pawsey/repair.sh makes the missing files.
+#' Images in a listing. `complete` is FALSE when a view is missing. That is an
+#' empty image (no data over the site, so no view can be made) or a failed one,
+#' which the next run or pawsey/repair.sh completes. The browser is not shown
+#' either.
 parse_images <- function(files) {
   rx <- "^(.*)_([0-9]{4}-[0-9]{2}-[0-9]{2})\\.tif$"
   b <- basename(files)
@@ -37,6 +39,7 @@ make_catalog <- function(images, locations) {
 }
 
 catalog_json <- function(x, collection, url_root, near_km = 500) {
+  x <- x[x$complete, ]
   q <- function(s) vapply(s, function(v) as.character(jsonlite::toJSON(v, auto_unbox = TRUE)), "", USE.NAMES = FALSE)
   date <- format(x$solarday)
   id <- sprintf("%s/%s/%s_%s", collection, format(x$solarday, "%Y/%m/%d"), x$location, date)
@@ -60,7 +63,8 @@ catalog_json <- function(x, collection, url_root, near_km = 500) {
 #' Publish the catalogue, unless it has lost images
 #'
 #' An S3 listing that stops early looks like a short one. The catalogue only
-#' ever grows, so one smaller than the last published is refused.
+#' ever grows, so one smaller than the last published is refused. Hidden images
+#' are counted too: hiding one is not losing it.
 publish_catalog <- function(x, root, collection, url_root,
                             allow_shrink = nzchar(Sys.getenv("ESTINEL_ALLOW_SHRINK"))) {
   set_gdal_envs()
@@ -72,6 +76,7 @@ publish_catalog <- function(x, root, collection, url_root,
            " images: not published (ESTINEL_ALLOW_SHRINK=1 if that is intended)")
     }
   }
+  message(sum(x$complete), " images in the catalogue, ", sum(!x$complete), " hidden (empty or missing a view)")
   js <- charToRaw(catalog_json(x, collection, url_root))
   vsi_write(js, paste0(root, "/catalog/image-catalog.json"))
   vsi_write(charToRaw(as.character(nrow(x))), count)
