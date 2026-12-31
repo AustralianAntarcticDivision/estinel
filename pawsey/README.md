@@ -1,0 +1,33 @@
+# estinel on Setonix
+
+| What | Where |
+|---|---|
+| Code | `$MYSOFTWARE/estinel`, a clone of this repo |
+| Private sites | `locations-private.csv` in the clone, mode 600, copied by hand, never committed |
+| Work files, logs | `/scratch/pawsey1362/$USER/estinel` (disposable) |
+| Schedule | `scrontab.txt`, 12:20 AWST daily, selected with `scron` |
+| Container | `gdal-r-python-extras_2026-10-25.sif`, set in `config.sh` |
+| Keys | the `pawsey1197` profile and rclone remote; none in this repo |
+| Output | `https://projects.pawsey.org.au/estinel/` |
+
+**Install or restore the schedule** (never `scrontab <file>`: it replaces every job):
+
+    scron enable 60-estinel $MYSOFTWARE/estinel/pawsey/scrontab.txt
+    scron diff; scron install
+
+**Run now:** `sbatch pawsey/daily.sh live` from the clone.
+
+**Trial that cannot touch the live site:**
+
+    sbatch pawsey/daily.sh trial x Casey_Station
+
+A site with no marker starts from 2015, so a trial makes about ten years of scenes
+unless you write a marker under the test prefix first.
+
+**Add a site:** add a row to `inst/extdata/locations.csv` and merge. The next run
+fills it from 2015. Renaming a site makes it a new one.
+
+**If a run fails,** read the newest `estinel-daily-*.out`. Rerunning is always safe:
+finished scenes are skipped, and the last 10 days are checked again each time.
+"catalogue would shrink" means the bucket listing came back short, or images were
+deleted on purpose (then set `ESTINEL_ALLOW_SHRINK=1` once).

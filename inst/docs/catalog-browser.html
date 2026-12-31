@@ -269,6 +269,125 @@
       });
     };
 
+    // ============================================================================
+    // SITE MAP
+    // ============================================================================
+    // Azimuthal equidistant around a centre (distances from it are true), or
+    // plain longitude/latitude for the world. No map library or tile service.
+
+    const MAP_VIEWS = {
+      casey: { label: 'Near Casey', center: [110.5267, -66.2825], km: 560 },
+      antarctica: { label: 'Antarctica', center: [0, -90], km: 4600 },
+      world: { label: 'World' }
+    };
+    const MAP_W = 720, MAP_H = 560;
+
+    const mapProjection = (view) => {
+      const v = MAP_VIEWS[view];
+      if (!v.center) return (lon, lat) => [(lon + 180) * MAP_W / 360, MAP_H / 2 - lat * MAP_W / 360];
+      const r = Math.PI / 180, [lon0, lat0] = v.center, k = (MAP_H / 2) / v.km;
+      const s0 = Math.sin(lat0 * r), c0 = Math.cos(lat0 * r);
+      return (lon, lat) => {
+        const dl = (lon - lon0) * r, s = Math.sin(lat * r), c = Math.cos(lat * r);
+        const cosd = Math.min(1, Math.max(-1, s0 * s + c0 * c * Math.cos(dl)));
+        const d = Math.acos(cosd), f = d < 1e-9 ? 1 : d / Math.sin(d);
+        if (d * 6371 > v.km * 2.2) return null; // far outside the frame
+        const x = f * c * Math.sin(dl), y = f * (c0 * s - s0 * c * Math.cos(dl));
+        return [MAP_W / 2 + x * 6371 * k, MAP_H / 2 - y * 6371 * k];
+      };
+    };
+
+    const newestDate = (loc) => loc.images.reduce((m, i) => i.date > m ? i.date : m, '');
+
+    function SiteMap({ locations, isActive, selected, onPick, onClose }) {
+      const [view, setView] = useState('casey');
+      const [coast, setCoast] = useState([]);
+      const [hover, setHover] = useState(null);
+
+      useEffect(() => {
+        fetch('coastline.json').then(r => r.json()).then(setCoast).catch(() => setCoast([]));
+        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
+
+      const project = mapProjection(view);
+      const path = React.useMemo(() => coast.map(line => {
+        let d = '', prev = null;
+        for (let i = 0; i < line.length; i += 2) {
+          const p = project(line[i], line[i + 1]);
+          // lift the pen where the line leaves the frame or wraps round the edge
+          const pen = p && prev && Math.abs(p[0] - prev[0]) < MAP_W / 2 ? 'L' : 'M';
+          if (p) d += `${pen}${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+          prev = p;
+        }
+        return d;
+      }).join(''), [coast, view]);
+
+      const shown = locations.filter(isActive);
+      const dots = shown.filter(l => l.lon != null)
+        .map(l => ({ loc: l, p: project(l.lon, l.lat) }))
+        .filter(d => d.p && d.p[0] >= 0 && d.p[0] <= MAP_W && d.p[1] >= 0 && d.p[1] <= MAP_H);
+      const listed = (view === 'casey' ? shown.filter(l => l.near_casey) : shown)
+        .map(l => ({ loc: l, newest: newestDate(l) }))
+        .sort((a, b) => a.newest < b.newest ? 1 : a.newest > b.newest ? -1 : a.loc.name.localeCompare(b.loc.name));
+      const pick = (loc) => { onPick(loc); onClose(); };
+      // the hovered site, and near Casey one label for each group of close dots
+      const labelled = dots.filter(d => d.loc.id === hover);
+      if (view === 'casey') {
+        dots.forEach(d => {
+          if (!labelled.some(o => Math.hypot(o.p[0] - d.p[0], o.p[1] - d.p[1]) < 18)) labelled.push(d);
+        });
+      }
+      const color = (l) => l.id === selected?.id ? '#facc15' : l.near_casey ? '#fb923c' : '#60a5fa';
+
+      return (
+        <div className="fixed inset-0 bg-black bg-opacity-70 z-50 flex items-center justify-center p-4" onClick={onClose}>
+          <div className="bg-gray-800 border border-gray-600 rounded-lg shadow-xl flex flex-col max-h-full w-full max-w-5xl" role="dialog" aria-label="Site map" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 p-3 border-b border-gray-700">
+              {Object.keys(MAP_VIEWS).map(k => (
+                <button key={k} onClick={() => setView(k)} aria-pressed={view === k}
+                  className={`px-3 py-1 rounded text-sm border ${view === k ? 'bg-blue-600 border-blue-500' : 'bg-gray-700 border-gray-600 hover:bg-gray-600'}`}>
+                  {MAP_VIEWS[k].label}
+                </button>
+              ))}
+              <span className="text-xs text-gray-400 ml-2">
+                <span style={{ color: '#fb923c' }}>●</span> within 500 km of Casey{' '}
+                <span style={{ color: '#60a5fa' }}>●</span> other{' '}
+                <span style={{ color: '#facc15' }}>●</span> open now
+              </span>
+              <button onClick={onClose} className="ml-auto px-3 py-1 rounded text-sm bg-gray-700 border border-gray-600 hover:bg-gray-600">Close</button>
+            </div>
+            <div className="flex flex-col md:flex-row min-h-0">
+              <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="flex-1 min-w-0 bg-gray-900" style={{ maxHeight: '75vh' }}>
+                <path d={path} fill="none" stroke="#9ca3af" strokeWidth="0.8" />
+                {dots.map(({ loc, p }) => (
+                  <circle key={loc.id} cx={p[0]} cy={p[1]} r={hover === loc.id || loc.id === selected?.id ? 8 : 5}
+                    fill={color(loc)} fillOpacity="0.85" stroke="#111827" style={{ cursor: 'pointer' }}
+                    onMouseEnter={() => setHover(loc.id)} onMouseLeave={() => setHover(null)} onClick={() => pick(loc)}>
+                    <title>{loc.name}, newest {newestDate(loc)}</title>
+                  </circle>
+                ))}
+                {labelled.map(({ loc, p }) => (
+                  <text key={loc.id} x={p[0] + (p[0] > MAP_W * 0.7 ? -12 : 12)} y={p[1] - 10} fill="#f9fafb" fontSize="15"
+                    textAnchor={p[0] > MAP_W * 0.7 ? 'end' : 'start'} stroke="#111827" strokeWidth="3" paintOrder="stroke" pointerEvents="none">{loc.name.replace(/_/g, ' ')}</text>
+                ))}
+              </svg>
+              <div className="md:w-72 overflow-y-auto border-l border-gray-700 text-sm" style={{ maxHeight: '75vh' }}>
+                {listed.map(({ loc, newest }) => (
+                  <button key={loc.id} onClick={() => pick(loc)} onMouseEnter={() => setHover(loc.id)} onMouseLeave={() => setHover(null)}
+                    className={`block w-full text-left px-3 py-2 hover:bg-gray-700 ${hover === loc.id ? 'bg-gray-700' : ''}`}>
+                    <span style={{ color: color(loc) }}>{loc.lon != null ? '●' : '○'}</span> {loc.name.replace(/_/g, ' ')}
+                    <span className="block text-xs text-gray-400 pl-4">newest {newest}{loc.lon == null ? ', not on the map' : ''}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     function SatImageBrowser() {
       const [data, setData] = useState(null);
       const [loading, setLoading] = useState(true);
@@ -297,8 +416,12 @@
       const [importUrl, setImportUrl] = useState('');
       const [externalLinks, setExternalLinks] = useState(null);
       const [imageCoords, setImageCoords] = useState(null);
+      const [imageDimensions, setImageDimensions] = useState(null);
       const [showCoordPopup, setShowCoordPopup] = useState(false);
       const [copyFeedback, setCopyFeedback] = useState(null);
+      const [clickCoords, setClickCoords] = useState(null); // {x, y, pixel, projected, lonlat}
+      const [showClickPopup, setShowClickPopup] = useState(false);
+      const [clickPopupPos, setClickPopupPos] = useState({ x: 0, y: 0 });
       const [locationSort, setLocationSort] = useState('recent'); // 'recent' or 'alphabetical'
       const [purposeFilters, setPurposeFilters] = useState([]); // Empty = show all
       const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
@@ -315,6 +438,8 @@
       const [showShareMenu, setShowShareMenu] = useState(false);
       const [shareState, setShareState] = useState('idle');
       const [showQRModal, setShowQRModal] = useState(false);
+      // ?map opens the page on the map
+      const [showMap, setShowMap] = useState(() => new URLSearchParams(window.location.search).has('map'));
       const [qrCodeData, setQrCodeData] = useState(null);
       const [shortUrl, setShortUrl] = useState(null);
 
@@ -609,15 +734,98 @@
         }
       };
       
+      // Handle Shift+Right-click on image to show coordinates
+      // Normal right-click still shows browser context menu
+      const handleImageRightClick = (e) => {
+        // Only intercept if Shift is held
+        if (!e.shiftKey) {
+          return; // Let normal right-click through
+        }
+        
+        e.preventDefault();
+        
+        if (!currentMetadata || !imageDimensions) {
+          return;
+        }
+        
+        const img = e.target;
+        const rect = img.getBoundingClientRect();
+        
+        // Get click position relative to image (0-1 range)
+        const relX = (e.clientX - rect.left) / rect.width;
+        const relY = (e.clientY - rect.top) / rect.height;
+        
+        // Convert to pixel coordinates
+        const pixelX = Math.round(relX * imageDimensions.width);
+        const pixelY = Math.round(relY * imageDimensions.height);
+        
+        // Apply geotransform to get projected coordinates
+        // geotransform: [originX, pixelWidth, 0, originY, 0, pixelHeight]
+        const [originX, pixelWidth, , originY, , pixelHeight] = currentMetadata.geoTransform;
+        const projX = originX + pixelX * pixelWidth;
+        const projY = originY + pixelY * pixelHeight;
+        
+        // Convert to lon/lat
+        const [lon, lat] = proj4(`EPSG:${currentMetadata.epsg}`, 'EPSG:4326', [projX, projY]);
+        
+        setClickCoords({
+          pixel: { x: pixelX, y: pixelY },
+          projected: { x: projX, y: projY },
+          lonlat: { lon, lat }
+        });
+        
+        // Position popup near click, but keep it on screen
+        const popupWidth = 280;
+        const popupHeight = 200;
+        let popupX = e.clientX + 10;
+        let popupY = e.clientY + 10;
+        
+        // Adjust if would go off right edge
+        if (popupX + popupWidth > window.innerWidth) {
+          popupX = e.clientX - popupWidth - 10;
+        }
+        // Adjust if would go off bottom
+        if (popupY + popupHeight > window.innerHeight) {
+          popupY = e.clientY - popupHeight - 10;
+        }
+        
+        setClickPopupPos({ x: popupX, y: popupY });
+        setShowClickPopup(true);
+      };
+      
+      // Calculate appropriate zoom level from extent size in metres
+      const calculateZoomFromExtent = (extentMetres) => {
+        // Web Mercator: at zoom 0, world is ~40M metres wide
+        // Each zoom level halves the extent shown
+        // zoom = log2(40000000 / extent) - some adjustment for comfortable viewing
+        // We want the image to fill roughly 50-70% of the viewport
+        const worldSize = 40075016; // Earth circumference in metres
+        const viewportFraction = 0.6; // Image should fill ~60% of view
+        const zoom = Math.log2(worldSize / (extentMetres / viewportFraction));
+        // Clamp to reasonable range and round
+        return Math.min(18, Math.max(8, Math.round(zoom)));
+      };
+      
+      // Convert zoom level to Google Maps altitude parameter
+      const zoomToGoogleAltitude = (zoom, extentMetres) => {
+        // Google Maps uses altitude in metres
+        // Rough approximation: at zoom 12, altitude ~30000m for ~20km extent
+        // altitude ≈ extent * 1.5 works reasonably well
+        return Math.round(extentMetres * 1.5);
+      };
+      
       // Generate external webmap links
-      const generateExternalLinks = (lat, lon, date) => {
+      const generateExternalLinks = (lat, lon, date, extentMetres = 18300) => {
         const fromTime = `${date}T00:00:00.000Z`;
         const toTime = `${date}T23:59:59.999Z`;
         
+        const zoom = calculateZoomFromExtent(extentMetres);
+        const gmapAltitude = zoomToGoogleAltitude(zoom, extentMetres);
+        
         return {
-          esa: `https://browser.dataspace.copernicus.eu/?zoom=12&lat=${lat}&lng=${lon}&fromTime=${encodeURIComponent(fromTime)}&toTime=${encodeURIComponent(toTime)}&datasetId=S2_L2A_CDAS&cloudCoverage=30&dateMode=SINGLE&layerId=2_TONEMAPPED_NATURAL_COLOR`,
-          maxar: `https://xpress.maxar.com/?lat=${lat}&lon=${lon}&zoom=10`,
-          gmap: `https://www.google.com/maps/@${lat},${lon},30000m/data=!3m1!1e3`
+          esa: `https://browser.dataspace.copernicus.eu/?zoom=${zoom}&lat=${lat}&lng=${lon}&fromTime=${encodeURIComponent(fromTime)}&toTime=${encodeURIComponent(toTime)}&datasetId=S2_L2A_CDAS&cloudCoverage=30&dateMode=SINGLE&layerId=2_TONEMAPPED_NATURAL_COLOR`,
+          maxar: `https://xpress.maxar.com/?lat=${lat}&lon=${lon}&zoom=${Math.max(8, zoom - 2)}`,
+          gmap: `https://www.google.com/maps/@${lat},${lon},${gmapAltitude}m/data=!3m1!1e3`
         };
       };
 
@@ -867,11 +1075,16 @@ ${url}`);
         }
       }, [currentIndex, currentImage]);
 
-      // Fetch image metadata and generate external links when current image changes
+      // Store for current image metadata (geoTransform, epsg)
+      const [currentMetadata, setCurrentMetadata] = useState(null);
+      
+      // Fetch image metadata when current image changes
       useEffect(() => {
         if (!currentImage) {
           setExternalLinks(null);
           setImageCoords(null);
+          setCurrentMetadata(null);
+          setImageDimensions(null);
           return;
         }
         
@@ -881,27 +1094,38 @@ ${url}`);
             : currentImage.url;
           
           const metadata = await parseAuxXml(imageUrl);
-          
-          if (metadata) {
-            const centre = getImageCentre(metadata.geoTransform);
-            const bbox = getBbox(metadata.geoTransform);
-            const latLon = utmToLatLon(centre.x, centre.y, metadata.epsg);
-            const links = generateExternalLinks(latLon.lat, latLon.lon, currentImage.date);
-            setExternalLinks(links);
-            setImageCoords({
-              epsg: metadata.epsg,
-              centre: { x: centre.x, y: centre.y },
-              centreLatLon: { lon: latLon.lon, lat: latLon.lat },
-              bbox: bbox
-            });
-          } else {
-            setExternalLinks(null);
-            setImageCoords(null);
-          }
+          setCurrentMetadata(metadata);
         };
         
         fetchMetadata();
       }, [currentImage]);
+      
+      // Calculate coordinates when we have both metadata AND image dimensions
+      useEffect(() => {
+        if (!currentMetadata || !imageDimensions || !currentImage) {
+          return;
+        }
+        
+        const { width, height } = imageDimensions;
+        const centre = getImageCentre(currentMetadata.geoTransform, width, height);
+        const bbox = getBbox(currentMetadata.geoTransform, width, height);
+        const latLon = utmToLatLon(centre.x, centre.y, currentMetadata.epsg);
+        // Calculate extent size (use larger dimension)
+        const extentX = Math.abs(bbox.xmax - bbox.xmin);
+        const extentY = Math.abs(bbox.ymax - bbox.ymin);
+        const extentMetres = Math.max(extentX, extentY);
+        
+        const links = generateExternalLinks(latLon.lat, latLon.lon, currentImage.date, extentMetres);
+        
+        setExternalLinks(links);
+        setImageCoords({
+          epsg: currentMetadata.epsg,
+          centre: { x: centre.x, y: centre.y },
+          centreLatLon: { lon: latLon.lon, lat: latLon.lat },
+          bbox: bbox,
+          dimensions: { width, height }
+        });
+      }, [currentMetadata, imageDimensions, currentImage]);
 
       // Close dropdowns when clicking outside
       useEffect(() => {
@@ -915,11 +1139,15 @@ ${url}`);
           if (showCoordPopup && !e.target.closest('.relative')) {
             setShowCoordPopup(false);
           }
+          // Close click coord popup on any click (except on the popup itself)
+          if (showClickPopup && !e.target.closest('.fixed')) {
+            setShowClickPopup(false);
+          }
         };
         
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
-      }, [showFilterDropdown, showPurposeDropdown, showCoordPopup]);
+      }, [showFilterDropdown, showPurposeDropdown, showCoordPopup, showClickPopup]);
 
       // Close share menu when clicking outside
       useEffect(() => {
@@ -1178,6 +1406,10 @@ ${url}`);
 
       return (
         <div className="flex flex-col h-screen bg-gray-900 text-gray-100">
+          {showMap && (
+            <SiteMap locations={data.locations} isActive={locationMatchesPurpose} selected={selectedLocation}
+              onPick={handleLocationChange} onClose={() => setShowMap(false)} />
+          )}
           {/* Header */}
           <div className="bg-gray-800 border-b border-gray-700 p-4">
             <div className="flex items-center justify-between">
@@ -1192,6 +1424,14 @@ ${url}`);
                   Sort: {locationSort === 'recent' ? '📅 Recent' : '🔤 A-Z'}
                 </button>
                 
+                <button
+                  onClick={() => setShowMap(true)}
+                  className="bg-gray-700 text-gray-100 px-3 py-2 rounded border border-gray-600 hover:bg-gray-600 text-sm"
+                  title="Show the sites on a map"
+                >
+                  🗺️ Map
+                </button>
+                
                 {getAllPurposes().length > 1 && (
                   <div className="relative purpose-dropdown-container">
                     <button
@@ -1203,7 +1443,7 @@ ${url}`);
                     </button>
                     
                     {showPurposeDropdown && (
-                      <div className="absolute top-full mt-1 left-0 bg-gray-700 border border-gray-600 rounded shadow-lg z-50 min-w-[200px]">
+                      <div className="absolute top-full mt-1 left-0 bg-gray-700 border border-gray-600 rounded shadow-lg z-50 min-w-[200px] max-h-[70vh] overflow-y-auto">
                         <div className="p-2 space-y-1">
                           <div 
                             className="text-xs text-gray-400 px-2 py-1 cursor-pointer hover:text-gray-200"
@@ -1691,6 +1931,11 @@ ${url}`);
                       className="block"
                       style={{ imageRendering: 'pixelated' }}
                       loading="eager"
+                      onLoad={(e) => {
+                        const { naturalWidth, naturalHeight } = e.target;
+                        setImageDimensions({ width: naturalWidth, height: naturalHeight });
+                      }}
+                      onContextMenu={handleImageRightClick}
                     />
                     {showCrosshair && (
                       <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
@@ -1702,8 +1947,107 @@ ${url}`);
                         </svg>
                       </div>
                     )}
+                    {showClickPopup && clickCoords && (
+                      <div 
+                        className="fixed bg-gray-800 border border-gray-600 rounded shadow-lg p-3 z-50"
+                        style={{ left: clickPopupPos.x, top: clickPopupPos.y, minWidth: '280px' }}
+                      >
+                        <div className="text-xs space-y-2">
+                          <div className="flex justify-between items-center border-b border-gray-600 pb-1 mb-2">
+                            <span className="font-semibold text-gray-300">📍 Clicked Coordinate</span>
+                            <button 
+                              onClick={() => setShowClickPopup(false)}
+                              className="text-gray-400 hover:text-gray-200 text-sm"
+                            >✕</button>
+                          </div>
+                          
+                          {imageCoords && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-gray-400">CRS:</span>
+                              <span 
+                                className="font-mono cursor-pointer hover:text-cyan-400"
+                                onClick={() => copyToClipboard('EPSG:' + imageCoords.epsg, 'CRS')}
+                                title="Click to copy"
+                              >
+                                EPSG:{imageCoords.epsg}
+                              </span>
+                            </div>
+                          )}
+                          
+                          <div className="flex justify-between items-center">
+                            <span className="text-gray-400">Pixel (col, row):</span>
+                            <span 
+                              className="font-mono cursor-pointer hover:text-cyan-400"
+                              onClick={() => copyToClipboard(clickCoords.pixel.x + ', ' + clickCoords.pixel.y, 'Pixel')}
+                              title="Click to copy"
+                            >
+                              {clickCoords.pixel.x}, {clickCoords.pixel.y}
+                            </span>
+                          </div>
+                          
+                          <div className="flex justify-between items-center">
+                            <span className="text-gray-400">Projected (x, y):</span>
+                            <span 
+                              className="font-mono cursor-pointer hover:text-cyan-400 text-[11px]"
+                              onClick={() => copyToClipboard(clickCoords.projected.x.toFixed(2) + ', ' + clickCoords.projected.y.toFixed(2), 'XY')}
+                              title="Click to copy"
+                            >
+                              {clickCoords.projected.x.toFixed(2)}, {clickCoords.projected.y.toFixed(2)}
+                            </span>
+                          </div>
+                          
+                          <div className="flex justify-between items-center">
+                            <span className="text-gray-400">Lon, Lat:</span>
+                            <span 
+                              className="font-mono cursor-pointer hover:text-cyan-400"
+                              onClick={() => copyToClipboard(clickCoords.lonlat.lon.toFixed(6) + ', ' + clickCoords.lonlat.lat.toFixed(6), 'Lon/Lat')}
+                              title="Click to copy"
+                            >
+                              {clickCoords.lonlat.lon.toFixed(6)}, {clickCoords.lonlat.lat.toFixed(6)}
+                            </span>
+                          </div>
+                          
+                          <div className="flex justify-between items-center">
+                            <span className="text-gray-400">Lat,Lon:</span>
+                            <span 
+                              className="font-mono cursor-pointer hover:text-cyan-400 text-[11px]"
+                              onClick={() => copyToClipboard(clickCoords.lonlat.lat.toFixed(6) + ',' + clickCoords.lonlat.lon.toFixed(6), 'Lat,Lon (Google Maps)')}
+                              title="Click to copy - paste into Google Maps"
+                            >
+                              {clickCoords.lonlat.lat.toFixed(6)},{clickCoords.lonlat.lon.toFixed(6)}
+                            </span>
+                          </div>
+                          
+                          <div className="border-t border-gray-700 pt-2 mt-2">
+                            <button
+                              onClick={() => copyToClipboard(JSON.stringify({
+                                dsn: '/vsicurl/' + getImageUrl(currentImage),
+                                size_px: imageCoords?.dimensions ? [imageCoords.dimensions.width, imageCoords.dimensions.height] : null,
+                                resolution_m: imageCoords?.dimensions ? Math.abs((imageCoords.bbox.xmax - imageCoords.bbox.xmin) / imageCoords.dimensions.width) : null,
+                                size_m: imageCoords?.dimensions ? [Math.abs(imageCoords.bbox.xmax - imageCoords.bbox.xmin), Math.abs(imageCoords.bbox.ymax - imageCoords.bbox.ymin)] : null,
+                                crs: imageCoords ? 'EPSG:' + imageCoords.epsg : null,
+                                centre_xy: imageCoords ? [imageCoords.centre.x, imageCoords.centre.y] : null,
+                                centre_lonlat: imageCoords ? [imageCoords.centreLatLon.lon, imageCoords.centreLatLon.lat] : null,
+                                bbox_xy: imageCoords ? [imageCoords.bbox.xmin, imageCoords.bbox.ymin, imageCoords.bbox.xmax, imageCoords.bbox.ymax] : null,
+                                extent_xy: imageCoords ? [imageCoords.bbox.xmin, imageCoords.bbox.xmax, imageCoords.bbox.ymin, imageCoords.bbox.ymax] : null,
+                                point_pixel: [clickCoords.pixel.x, clickCoords.pixel.y],
+                                point_xy: [clickCoords.projected.x, clickCoords.projected.y],
+                                point_lonlat: [clickCoords.lonlat.lon, clickCoords.lonlat.lat]
+                              }, null, 2), 'JSON')}
+                              className="w-full px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-[11px]"
+                            >
+                              Copy all as JSON
+                            </button>
+                          </div>
+                          
+                          <div className="text-[10px] text-gray-500 text-center mt-1">
+                            Shift+Right-click for new point • Click elsewhere to close
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <div className="bg-gray-900 p-3 text-sm">
-                      <div className="flex justify-between items-center">
+                      <div className="flex justify-between items-center gap-4">
                         <div>
                           <div className="font-mono">{currentImage.id}</div>
                           {getRating(currentImage.id) && (
@@ -1782,6 +2126,59 @@ ${url}`);
                                       {copyFeedback && <span className="ml-2 text-green-400">✓ Copied {copyFeedback}</span>}
                                     </div>
                                     
+                                    <div>
+                                      <div className="text-gray-400 mb-1">DSN:</div>
+                                      <div 
+                                        className="font-mono text-[10px] cursor-pointer hover:text-cyan-400 bg-gray-900 px-1 rounded break-all"
+                                        onClick={() => copyToClipboard('/vsicurl/' + getImageUrl(currentImage), 'DSN')}
+                                        title="Click to copy GDAL vsicurl path"
+                                      >
+                                        /vsicurl/{getImageUrl(currentImage)}
+                                      </div>
+                                    </div>
+                                    
+                                    {imageCoords.dimensions && (
+                                      <div className="border-t border-gray-700 pt-2">
+                                        <div className="flex justify-between items-center">
+                                          <span className="text-gray-400">Size (px):</span>
+                                          <span 
+                                            className="font-mono cursor-pointer hover:text-cyan-400"
+                                            onClick={() => copyToClipboard(imageCoords.dimensions.width + ', ' + imageCoords.dimensions.height, 'Size px')}
+                                            title="Click to copy width, height"
+                                          >
+                                            {imageCoords.dimensions.width} × {imageCoords.dimensions.height}
+                                          </span>
+                                        </div>
+                                        <div className="flex justify-between items-center mt-1">
+                                          <span className="text-gray-400">Resolution:</span>
+                                          <span 
+                                            className="font-mono cursor-pointer hover:text-cyan-400"
+                                            onClick={() => {
+                                              const res = Math.abs((imageCoords.bbox.xmax - imageCoords.bbox.xmin) / imageCoords.dimensions.width);
+                                              copyToClipboard(res.toFixed(1), 'Resolution');
+                                            }}
+                                            title="Click to copy resolution in metres"
+                                          >
+                                            {Math.abs((imageCoords.bbox.xmax - imageCoords.bbox.xmin) / imageCoords.dimensions.width).toFixed(1)} m
+                                          </span>
+                                        </div>
+                                        <div className="flex justify-between items-center mt-1">
+                                          <span className="text-gray-400">Size (m):</span>
+                                          <span 
+                                            className="font-mono cursor-pointer hover:text-cyan-400"
+                                            onClick={() => {
+                                              const xSize = Math.abs(imageCoords.bbox.xmax - imageCoords.bbox.xmin);
+                                              const ySize = Math.abs(imageCoords.bbox.ymax - imageCoords.bbox.ymin);
+                                              copyToClipboard(xSize.toFixed(0) + ', ' + ySize.toFixed(0), 'Size m');
+                                            }}
+                                            title="Click to copy size in metres"
+                                          >
+                                            {Math.abs(imageCoords.bbox.xmax - imageCoords.bbox.xmin).toFixed(0)} × {Math.abs(imageCoords.bbox.ymax - imageCoords.bbox.ymin).toFixed(0)}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    )}
+                                    
                                     <div className="flex justify-between items-center">
                                       <span className="text-gray-400">CRS:</span>
                                       <span 
@@ -1794,7 +2191,7 @@ ${url}`);
                                     </div>
                                     
                                     <div className="border-t border-gray-700 pt-2">
-                                      <div className="text-gray-400 mb-1">Centre (projected):</div>
+                                      <div className="text-gray-400 mb-1">Centre (projected x,y):</div>
                                       <div className="flex gap-2">
                                         <span 
                                           className="font-mono text-[11px] cursor-pointer hover:text-cyan-400 bg-gray-900 px-1 rounded"
@@ -1807,7 +2204,7 @@ ${url}`);
                                     </div>
                                     
                                     <div className="border-t border-gray-700 pt-2">
-                                      <div className="text-gray-400 mb-1">Centre (lat/lon):</div>
+                                      <div className="text-gray-400 mb-1">Centre (lon,lat):</div>
                                       <div className="flex gap-2">
                                         <span 
                                           className="font-mono text-[11px] cursor-pointer hover:text-cyan-400 bg-gray-900 px-1 rounded"
@@ -1847,9 +2244,17 @@ ${url}`);
                                       </div>
                                     </div>
                                     
+                                    <div className="text-[10px] text-gray-500 border-t border-gray-700 pt-2 mt-1">
+                                      💡 Shift+Right-click image to pick a point
+                                    </div>
+                                    
                                     <div className="border-t border-gray-700 pt-2">
                                       <button
                                         onClick={() => copyToClipboard(JSON.stringify({
+                                          dsn: '/vsicurl/' + getImageUrl(currentImage),
+                                          size_px: imageCoords.dimensions ? [imageCoords.dimensions.width, imageCoords.dimensions.height] : null,
+                                          resolution_m: imageCoords.dimensions ? Math.abs((imageCoords.bbox.xmax - imageCoords.bbox.xmin) / imageCoords.dimensions.width) : null,
+                                          size_m: imageCoords.dimensions ? [Math.abs(imageCoords.bbox.xmax - imageCoords.bbox.xmin), Math.abs(imageCoords.bbox.ymax - imageCoords.bbox.ymin)] : null,
                                           crs: 'EPSG:' + imageCoords.epsg,
                                           centre_xy: [imageCoords.centre.x, imageCoords.centre.y],
                                           centre_lonlat: [imageCoords.centreLatLon.lon, imageCoords.centreLatLon.lat],
@@ -2155,12 +2560,12 @@ ${url}`);
                       <li>• Coloured dots on thumbnails show ratings</li>
                     </ul>
                     <div className="mt-3 pt-3 border-t border-gray-700 text-xs text-gray-400">
-                      <p><strong>Contribute:</strong> Share your ratings as issues at <a href="https://github.com/mdsumner/estinel" target="_blank" className="text-blue-400 hover:underline">github.com/mdsumner/estinel</a></p>
+                      <p><strong>Contribute:</strong> Share your ratings as issues at <a href="https://github.com/AustralianAntarcticDivision/estinel" target="_blank" className="text-blue-400 hover:underline">github.com/AustralianAntarcticDivision/estinel</a></p>
                       <p className="mt-1"><strong>Community ratings:</strong> Import shared ratings via URL to see others' classifications</p>
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm mt-4 pt-4 border-t border-gray-700">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm mt-4 pt-4 border-t border-gray-700">
                   <div>
                     <h4 className="font-semibold text-blue-400 mb-2">📁 Files Available</h4>
                     <div className="text-gray-300 text-xs space-y-1">
@@ -2171,6 +2576,19 @@ ${url}`);
                       </ul>
                       <p className="text-[10px] text-gray-400 mt-2">STAC item JSON will be added</p>
                       <p className="text-[10px] text-gray-400 mt-1"><strong>External links:</strong> ESA (Copernicus Browser with date), Maxar, Google Maps</p>
+                    </div>
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-green-400 mb-2">📍 Coordinates</h4>
+                    <div className="text-gray-300 text-xs space-y-1">
+                      <p><strong>Image info:</strong> Click <strong>Coords</strong> button for CRS, centre, bbox</p>
+                      <p><strong>Point picker:</strong> <strong>Shift+Right-click</strong> on image</p>
+                      <ul className="space-y-1 mt-1">
+                        <li>• Shows CRS, pixel, projected, and lon/lat</li>
+                        <li>• Click any value to copy it</li>
+                        <li>• <strong>Copy all as JSON</strong> includes full image context (CRS, bbox, extent, size) plus the clicked point</li>
+                      </ul>
+                      <p className="text-[10px] text-gray-400 mt-2">JSON output is ready for use with GDAL, PROJ, terra, sf, etc.</p>
                     </div>
                   </div>
                   <div>
@@ -2193,7 +2611,7 @@ ${url}`);
                   </div>
                 </div>
                 <div className="mt-4 pt-4 border-t border-gray-700 text-xs text-gray-400 text-center">
-                  <p>This tool was built with Claude AI and is part of the estinel project at <a href="https://github.com/mdsumner/estinel" target="_blank" className="text-blue-400 hover:underline">github.com/mdsumner/estinel</a></p>
+                  <p>This tool was built with Claude AI and is part of the estinel project at <a href="https://github.com/AustralianAntarcticDivision/estinel" target="_blank" className="text-blue-400 hover:underline">github.com/AustralianAntarcticDivision/estinel</a></p>
                   <p className="mt-2">Sentinel-2 imagery is queried from element84.com, processed with GDAL and the R targets package, and hosted on the Pawsey Supercomputing Research Centre</p>
                 </div>
               </div>
@@ -2248,7 +2666,7 @@ ${url}`);
 
           {/* Keyboard shortcuts hint */}
           <div className="bg-gray-800 border-t border-gray-700 px-4 py-2 text-xs text-gray-400">
-            Shortcuts: ← → navigate | Spacebar play/pause | G thumbnails | C crosshair | ? help | 1-3 quick rate | ★ rating panel
+            Shortcuts: ← → navigate | Spacebar play/pause | G thumbnails | C crosshair | ? help | 1-3 quick rate | ★ rating panel | Shift+Right-click pick coords
           </div>
         </div>
       );

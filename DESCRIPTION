@@ -1,15 +1,33 @@
 Package: estinel
-Title: What the Package Does (One Line, Title Case)
-Version: 0.1.0
+Title: Sentinel-2 Imagery for Sites of Interest
+Version: 0.2.0
 Authors@R: 
     person("Michael", "Sumner", , "michael.sumner@aad.gov.au", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-2471-7511"))
-Description: What the package does (one paragraph).
+Description: Finds Sentinel-2 imagery for a table of sites, writes true-colour
+    composites, stretched views and thumbnails to the Pawsey object store, and
+    publishes the catalogue read by the browser page. Run as a 'targets' pipeline.
 License: MIT + file LICENSE
 Encoding: UTF-8
+Depends: R (>= 4.4.0)
+Imports: 
+    crew,
+    digest,
+    dplyr,
+    gdalraster,
+    jsonlite,
+    qs2,
+    reproj,
+    sds,
+    targets,
+    terra,
+    tibble,
+    vapour,
+    vaster
+Remotes: 
+    hypertidy/sds
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.2
-Suggests: 
-    knitr,
-    rmarkdown
-VignetteBuilder: knitr

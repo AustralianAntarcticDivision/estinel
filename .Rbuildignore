@@ -17,6 +17,9 @@
 ^_s3_markers$
 ^pyfixes$
 ^devcode$
-^devdocs$
+^archive-2025-12$
 ^LICENSE\.md$
 ^Copy of Emperor penguin colony locations_all_2024.xlsx$
+^pawsey$
+^_targets\.R$
+^locations-private\.csv$
