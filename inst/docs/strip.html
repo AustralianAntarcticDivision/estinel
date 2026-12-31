@@ -11,7 +11,7 @@
   * { box-sizing: border-box; min-width: 0; }
   body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #111827; color: #f3f4f6; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: #1f2937; }
-  .bar[hidden] { display: none; }
+  [hidden] { display: none !important; }
   .bar label { display: inline-flex; gap: 5px; align-items: center; min-height: 30px; }
   button, select, .bar a { font: inherit; color: inherit; background: #374151; border: 1px solid #4b5563; border-radius: 4px; padding: 5px 10px; }
   button { cursor: pointer; } button:hover, .bar a:hover { background: #4b5563; } button:disabled { opacity: .4; cursor: default; }
@@ -27,17 +27,16 @@
   section { padding: 10px 12px; } h2 { font-size: 16px; margin: 0; } section .bar { background: none; padding: 6px 0; }
   .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   th { text-align: left; font-weight: 600; color: #9ca3af; } th, td { padding: 3px 8px 3px 0; border-bottom: 1px solid #374151; white-space: nowrap; }
-  td input { font: inherit; color: inherit; width: 100%; min-width: 118px; padding: 5px; background: transparent; border: 1px solid transparent; border-radius: 4px; }
-  td input:hover { border-color: #4b5563; } td input.bad { border-color: #f87171; } td.note { width: 36%; min-width: 180px; } tr.on td { background: #1f2937; }
+  td.why { white-space: normal; min-width: 280px; } tr.on td { background: #1f2937; } #notes p { max-width: 80ch; margin: 8px 0; }
 </style>
 </head>
 <body>
 <header class="bar">
   <strong id="title">estinel day by day</strong>
-  <label>Image <select id="layer"><option value="days">One day at a time</option></select></label>
+  <label>Image <select id="layer"><option value="days">One day at a time, Shackleton end</option></select></label>
   <label><input type="checkbox" id="showcoast" checked> coastline</label>
   <label><input type="checkbox" id="showknown" checked> <span class="key" style="border-color:#00d5f8"></span> known colonies</label>
-  <label><input type="checkbox" id="showmine" checked> <span class="key" style="border-color:#fb923c;background:#fb923c"></span> your points</label>
+  <label class="pts" hidden><input type="checkbox" id="showpts" checked> <span class="key" style="border-color:#facc15"></span> points</label>
   <button id="alloff">All off</button><button id="allon">All on</button><button id="home">Whole area</button>
   <a class="push" href="map.html">estinel map</a><a href="catalog-browser.html">Image browser</a>
 </header>
@@ -49,10 +48,11 @@
 </div>
 <div id="map"></div>
 <div class="bar"><span id="where" role="status"></span><span class="soft" id="made"></span></div>
-<section>
-  <div class="bar"><h2>Your points</h2><span class="soft">Click the map to add one. They stay in this browser.</span></div>
-  <div class="bar"><button id="copy">Copy table</button><button id="csv">Save CSV</button><button id="gpx">Save GPX</button><button id="undo" disabled>Undo remove</button><span id="msg" role="status" class="soft"></span></div>
-  <div class="scroll"><table id="mine"><thead><tr><th>Name</th><th>Latitude</th><th>Longitude</th><th>Image seen</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
+<section class="pts" hidden>
+  <div class="bar"><h2>Points to look at</h2><span class="soft">Brown patches found by searching the images. None is confirmed as anything.</span></div>
+  <div class="bar"><button id="copy">Copy table</button><button id="csv">Save CSV</button><button id="gpx">Save GPX</button><span id="msg" role="status" class="soft"></span></div>
+  <div class="scroll"><table id="pts"><thead><tr><th>Name</th><th>Latitude</th><th>Longitude</th><th>Image</th><th>What the image shows</th><th></th></tr></thead><tbody></tbody></table></div>
+  <h2 style="margin-top:16px">How to read them</h2><div id="notes"></div>
 </section>
 <script>
 // A stretch of coast, one day at a time. strips/<area>/strip.json lists the
@@ -63,9 +63,9 @@ const el = (t, props = {}, ...kids) => { const e = Object.assign(document.create
 proj4.defs(P, '+proj=stere +lat_0=-90 +lat_ts=-71 +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs');
 ol.proj.proj4.register(proj4);
 const to = ll => ol.proj.fromLonLat(ll, P), from = xy => ol.proj.toLonLat(xy, P);
-const asked = new URLSearchParams(location.search).get('area') || '', AREA = /^[a-z0-9-]+$/.test(asked) ? asked : 'shackleton';
-const HOME = `strips/${AREA}/`, KEY = 'estinel-strip-' + AREA;
-let S, days = [], wide = [], dayI = -1, wantDay = null, points = [], removed = [], next = 1, picked = null;
+const asked = new URLSearchParams(location.search).get('area') || '', AREA = /^[a-z0-9-]+$/.test(asked) ? asked : 'casey-shackleton';
+const HOME = `strips/${AREA}/`, KEY = 'estinel-view-' + AREA;
+let S, days = [], wide = [], dayI = -1, wantDay = null, points = [], picked = null;
 
 // layers
 const edge = (color, width) => new ol.style.Style({ stroke: new ol.style.Stroke({ color, width }) });
@@ -73,17 +73,18 @@ const dot = (color, r, fill, text) => new ol.style.Style({ image: new ol.style.C
   text: new ol.style.Text({ text, offsetY: -17, font: '600 13px system-ui, sans-serif', fill: new ol.style.Fill({ color: '#fff' }), stroke: new ol.style.Stroke({ color: '#0b1220', width: 4 }) }) });
 const vec = (zIndex, style, attributions) => new ol.layer.Vector({ zIndex, style, source: new ol.source.Vector({ attributions }) });
 const coast = vec(3, [edge('#111827b0', 3.5), edge('#ff4fa3', 1.5)], 'Coastline: SCAR Antarctic Digital Database');
-const knownL = vec(4, f => dot('#00d5f8', 7, '#0000', f.get('p').name)), mineL = vec(5, f => dot(f.get('p') === picked ? '#fff' : '#fb923c', 6, '#fb923c', f.get('p').name));
-const map = new ol.Map({ target: 'map', layers: [coast, knownL, mineL], controls: ol.control.defaults.defaults({ rotate: false }).extend([new ol.control.ScaleLine()]), interactions: ol.interaction.defaults.defaults({ altShiftDragRotate: false, pinchRotate: false }) });
+const knownL = vec(4, f => dot('#00d5f8', 7, '#0000', f.get('p').name)), pointL = vec(5, f => dot(f.get('p') === picked ? '#fff' : '#facc15', 9, '#0000', f.get('p').name));
+const map = new ol.Map({ target: 'map', layers: [coast, knownL, pointL], controls: ol.control.defaults.defaults({ rotate: false }).extend([new ol.control.ScaleLine()]), interactions: ol.interaction.defaults.defaults({ altShiftDragRotate: false, pinchRotate: false }) });
 const put = (layer, list) => { layer.getSource().clear(); layer.getSource().addFeatures(list.map(p => { const f = new ol.Feature(new ol.geom.Point(to([p.lon, p.lat]))); f.set('p', p); return f; })); };
-const SHOW = { showcoast: coast, showknown: knownL, showmine: mineL };
+const SHOW = { showcoast: coast, showknown: knownL, showpts: pointL };
 const show = (id, on) => { $(id).checked = on; SHOW[id].setVisible(on); };
 
 function picture(q) {      // the map layer of one image, made when first wanted
   if (q.layer) return q.layer;
-  const have = new Set(q.tiles), resolutions = [320, 160, 80, 40, 20].filter(r => r >= q.max);
+  const have = new Set(q.tiles), top = Math.max(...q.tiles.map(t => +t.split('_')[0])), resolutions = [];
+  for (let r = 20 * 2 ** top; r >= q.max; r /= 2) resolutions.push(r);
   q.layer = new ol.layer.Tile({ visible: false, source: new ol.source.TileImage({ projection: P, transition: 0, tileGrid: new ol.tilegrid.TileGrid({ origin: S.origin, resolutions, tileSize: 2048 }),
-    tileUrlFunction: ([z, x, y]) => { const t = `${4 - z}_${x}_${y}`; return have.has(t) ? `${HOME}${q.id}/${t}.webp` : undefined; }, attributions: 'Contains modified Copernicus Sentinel data; Landsat courtesy of USGS' }) });
+    tileUrlFunction: ([z, x, y]) => { const t = `${top - z}_${x}_${y}`; return have.has(t) ? `${HOME}${q.folder || q.id}/${t}.webp` : undefined; }, attributions: 'Contains modified Copernicus Sentinel data; Landsat courtesy of USGS' }) });
   map.addLayer(q.layer); return q.layer;
 }
 let shown = null;
@@ -117,50 +118,36 @@ function step(by) { inView(); for (let i = dayI + by; days[i]; i += by) if (stop
 function pick() {
   const v = $('layer').value; $('step').hidden = v !== 'days'; map.updateSize();
   if (v !== 'days') return display(wide.find(q => q.id === v));
-  map.renderSync(); inView();
+  map.renderSync(); inView(); if (!days.some(d => d.seen >= .3)) { whole(); map.renderSync(); inView(); }
   if (dayI < 0) dayI = days.findIndex(d => d.id === wantDay);
   if (dayI < 0) { dayI = days.findLastIndex(d => d.clear >= .3); if (dayI < 0) dayI = days.length - 1; }
   showDay(dayI); $('days').children[dayI].scrollIntoView({ block: 'nearest', inline: 'center' });
 }
-function whole() {      // north up
-  const box = ol.extent.createEmpty(); for (const d of days) for (const [c, r] of d.cells) ol.extent.extendCoordinate(box, [S.origin[0] + (c + .5) * S.cell, S.origin[1] - (r + .5) * S.cell]);
-  const mid = ol.extent.getCenter(box); map.setView(new ol.View({ projection: P, center: mid, resolution: 100, rotation: -from(mid)[0] * Math.PI / 180, minResolution: 4, maxResolution: 1000, constrainResolution: false }));
-  map.getView().fit(ol.geom.Polygon.fromExtent(box), { padding: [10, 10, 10, 10] });
+function whole() {      // north up; the daily images may cover only part of the area
+  const at = ($('layer').value === 'days' ? days : wide).flatMap(q => q.cells.map(([c, r]) => [S.origin[0] + (c + .5) * S.cell, S.origin[1] - (r + .5) * S.cell])), mid = ol.extent.getCenter(ol.extent.boundingExtent(at));
+  map.setView(new ol.View({ projection: P, center: mid, resolution: 100, rotation: -from(mid)[0] * Math.PI / 180, minResolution: 4, maxResolution: 3000, constrainResolution: false }));
+  map.getView().fit(new ol.geom.MultiPoint(at), { padding: [15, 15, 15, 15] });
 }
 
-// your points
+// the points, and taking them away as a table
 function dm(v, h) { let a = Math.abs(v), d = Math.floor(a), m = ((a - d) * 60).toFixed(2); if (+m >= 60) { d++; m = '0.00'; } return `${d}°${m.padStart(5, '0')}'${v < 0 ? h[1] : h[0]}`; }
 const lat = p => dm(p.lat, 'NS'), lon = p => dm(p.lon, 'EW');
-function readAngle(t, max, neg) {      // 65 30.50 S, 65°30.50'S, -65.5083, 65 30 30 S
-  const n = (t.replace(/(\d),(\d)/g, '$1.$2').match(/\d+(\.\d+)?/g) || []).map(Number); if (!n.length || n.length > 3 || n.slice(1).some(v => v >= 60)) return null;
-  let v = n[0] + (n[1] || 0) / 60 + (n[2] || 0) / 3600; if (/^\s*[-−]/.test(t) || new RegExp(neg, 'i').test(t)) v = -v; return Math.abs(v) <= max ? v : null;
-}
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ points, removed, next, layer: $('layer').value, day: days[dayI]?.id, off: Object.keys(SHOW).filter(id => !$(id).checked) })); } catch {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ layer: $('layer').value, day: days[dayI]?.id, off: Object.keys(SHOW).filter(id => !$(id).checked) })); } catch {} }
 const say = t => { $('msg').textContent = t; };
-function add(p) { points.push({ note: '', ...p, name: p.name || 'P' + next++ }); picked = points.at(-1); show('showmine', true); draw(); save(); say(`Added ${picked.name}`); }
-function drop(p) { const i = points.indexOf(p); removed.push([i, p]); points.splice(i, 1); if (picked === p) picked = null; draw(); save(); say(`Removed ${p.name}`); }
-function find(p) { show('showmine', true); picked = p; draw(); save(); map.getView().animate({ center: to([p.lon, p.lat]), resolution: Math.min(map.getView().getResolution(), 30), duration: 400 }); $('map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function find(p) { show('showpts', true); picked = p; draw(); save(); map.getView().animate({ center: to([p.lon, p.lat]), resolution: Math.min(map.getView().getResolution(), 20), duration: 400 }); $('map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 function draw() {
-  put(mineL, points); $('undo').disabled = !removed.length;
-  $('mine').tBodies[0].replaceChildren(...points.map(p => {
-    const box = (value, label, onchange) => el('input', { value, ariaLabel: `${label} of ${p.name}`, onchange, onfocus: () => { picked = p; mineL.changed(); } });
-    const coord = (k, label, max, neg, text) => box(text(p), label, e => {
-      const v = readAngle(e.target.value, max, neg); if (v === null) { e.target.classList.add('bad'); return say('Not read as a position. Try 65 30.50 S or -65.5083'); }
-      p[k] = v; p.image = 'moved by hand'; draw(); save(); });
-    return el('tr', { className: p === picked ? 'on' : '' }, el('td', {}, box(p.name, 'Name', e => { p.name = e.target.value; draw(); save(); })), el('td', {}, coord('lat', 'Latitude', 90, 's', lat)), el('td', {}, coord('lon', 'Longitude', 180, 'w', lon)),
-      el('td', { textContent: p.image }), el('td', { className: 'note' }, box(p.note, 'Note', e => { p.note = e.target.value; save(); })),
-      el('td', {}, el('button', { textContent: 'Find', ariaLabel: 'Find ' + p.name, onclick: () => find(p) }), ' ', el('button', { className: 'x', textContent: '×', title: 'Remove', ariaLabel: 'Remove ' + p.name, onclick: () => drop(p) })));
-  }));
+  put(pointL, points);
+  $('pts').tBodies[0].replaceChildren(...points.map(p => el('tr', { className: p === picked ? 'on' : '' }, ...[p.name, lat(p), lon(p), p.date].map(textContent => el('td', { textContent })), el('td', { className: 'why', textContent: p.why }),
+    el('td', {}, el('button', { textContent: 'Find', ariaLabel: 'Find ' + p.name, onclick: () => find(p) })))));
 }
-const COLS = ['name', 'latitude', 'longitude', 'lat_decimal', 'lon_decimal', 'image', 'note'], rows = () => points.map(p => [p.name, lat(p), lon(p), p.lat.toFixed(5), p.lon.toFixed(5), p.image, p.note]);
+const COLS = ['name', 'latitude', 'longitude', 'lat_decimal', 'lon_decimal', 'image', 'note'], rows = () => points.map(p => [p.name, lat(p), lon(p), p.lat.toFixed(5), p.lon.toFixed(5), p.date, p.why]);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // a cell that starts like a formula would run as one in a spreadsheet; numbers are left alone
 const safe = v => { v = String(v); return /^[=+\-@\t\r]/.test(v) && isNaN(v) ? "'" + v : v; };
-function give(download, text, type) { if (!points.length) return say('Add a point first.'); const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); say(`Saved ${download}`); }
+function give(download, text, type) { const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); say(`Saved ${download}`); }
 $('csv').onclick = () => give(`${AREA}-points.csv`, '\ufeff' + [COLS, ...rows()].map(r => r.map(v => `"${safe(v).replaceAll('"', '""')}"`).join(',')).join('\r\n') + '\r\n', 'text/csv');
-$('gpx').onclick = () => give(`${AREA}-points.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="estinel" xmlns="http://www.topografix.com/GPX/1/1">\n${points.map(p => `<wpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><name>${esc(p.name)}</name><desc>${esc(p.note)}</desc></wpt>`).join('\n')}\n</gpx>\n`, 'application/gpx+xml');
-$('copy').onclick = async () => { if (!points.length) return say('Add a point first.'); try { await navigator.clipboard.writeText([COLS, ...rows()].map(r => r.map(v => safe(v).replace(/[\t\r\n]/g, ' ')).join('\t')).join('\n')); say('Copied. Paste it into a spreadsheet or an email.'); } catch { say('Could not copy. Save CSV works too.'); } };
-$('undo').onclick = () => { const [i, p] = removed.pop(); points.splice(i, 0, p); picked = p; draw(); save(); say(`${p.name} is back`); };
+$('gpx').onclick = () => give(`${AREA}-points.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="estinel" xmlns="http://www.topografix.com/GPX/1/1">\n${points.map(p => `<wpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><name>${esc(p.name)}</name><desc>${esc(p.why)}</desc></wpt>`).join('\n')}\n</gpx>\n`, 'application/gpx+xml');
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText([COLS, ...rows()].map(r => r.map(v => safe(v).replace(/[\t\r\n]/g, ' ')).join('\t')).join('\n')); say('Copied. Paste it into a spreadsheet or an email.'); } catch { say('Could not copy. Save CSV works too.'); } };
 
 for (const id in SHOW) $(id).onchange = () => { show(id, $(id).checked); save(); };
 $('alloff').onclick = () => { for (const id in SHOW) show(id, false); save(); }; $('allon').onclick = () => { for (const id in SHOW) show(id, true); save(); };
@@ -172,7 +159,7 @@ addEventListener('keydown', e => {
 
 async function loadCoast() {      // the map's coastline file: steps in units of 1/scale degree
   const { scale, lines } = (await fetch('coast.json').then(r => r.json())).antarctica, near = [];
-  const c = map.getView().getCenter(), far = ([x, y]) => Math.hypot(x - c[0], y - c[1]) > 4e5;
+  const c = map.getView().getCenter(), far = ([x, y]) => Math.hypot(x - c[0], y - c[1]) > 7e5;
   for (const v of lines) {
     let x = 0, y = 0, part = [];
     for (let i = 0; i < v.length; i += 2) {
@@ -186,19 +173,20 @@ async function loadCoast() {      // the map's coastline file: steps in units of
 async function start() {
   $('where').textContent = 'loading';
   S = await fetch(HOME + 'strip.json').then(r => { if (!r.ok) throw Error(`no images for "${AREA}"`); return r.json(); });
-  ({ days, wide } = S); for (const q of [...days, ...wide]) q.at = new Map(q.cells.map(v => [v[0] + ',' + v[1], v]));
-  $('title').textContent = document.title = `${S.name}, day by day`; $('made').textContent = `Images from ${dayName(days[0]).split(',')[0]} to ${dayName(days.at(-1)).split(',')[0]}. Not for navigation: sea ice drifts.`;
-  const NAMES = { 'newest-clear': 'Newest clear view, dates mixed', radar: 'Radar, sees through cloud' }; for (const q of wide) $('layer').append(el('option', { value: q.id, textContent: NAMES[q.id] || q.id }));
+  ({ days, wide } = S); points = S.points || []; for (const q of [...days, ...wide]) q.at = new Map(q.cells.map(v => [v[0] + ',' + v[1], v]));
+  $('title').textContent = document.title = `${S.name}`; $('made').textContent = `Images from ${dayName(days[0]).split(',')[0]} to ${dayName(days.at(-1)).split(',')[0]}. Not for navigation: sea ice drifts.`;
+  const NAMES = { 'newest-clear': 'Newest clear view, dates mixed', radar: 'Radar, sees through cloud', spring: 'Spring, newest clear view to 25 November' }; for (const q of wide) $('layer').append(el('option', { value: q.id, textContent: NAMES[q.id] || q.id }));
   $('days').replaceChildren(...days.map((d, i) => el('button', { onclick: () => showDay(i) })));
   let was = null; try { was = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (was?.points) { ({ points, removed, next } = was); wantDay = was.day; if ([...$('layer').options].some(o => o.value === was.layer)) $('layer').value = was.layer; for (const id of was.off || []) if (SHOW[id]) show(id, false); }
+  if (S.start) $('layer').value = S.start;
+  if (was) { wantDay = was.day; if ([...$('layer').options].some(o => o.value === was.layer)) $('layer').value = was.layer; for (const id of was.off || []) if (SHOW[id]) show(id, false); }
+  for (const e of document.querySelectorAll('.pts')) e.hidden = !points.length;
+  $('notes').replaceChildren(...(S.notes || []).map(textContent => el('p', { textContent })));
   put(knownL, S.known); draw(); whole(); $('where').textContent = ''; pick(); map.on('moveend', bars);
   map.on('pointermove', e => { if (e.dragging) return; const [x, y] = from(e.coordinate); $('where').textContent = `${dm(y, 'NS')} ${dm(x, 'EW')}. Image: ${seenAt(e.coordinate)}`; });
   map.on('click', e => {
-    const p = map.forEachFeatureAtPixel(e.pixel, f => f.get('p'), { hitTolerance: 6, layerFilter: l => l === mineL || l === knownL });
-    if (points.includes(p)) { picked = p; draw(); return say(`${p.name} is highlighted in the table`); }
-    if (p) return add({ name: p.name, lon: p.lon, lat: p.lat, image: seenAt(to([p.lon, p.lat])) });
-    const [x, y] = from(e.coordinate); add({ lon: x, lat: y, image: seenAt(e.coordinate) });
+    const p = map.forEachFeatureAtPixel(e.pixel, f => f.get('p'), { hitTolerance: 6, layerFilter: l => l === pointL });
+    if (p) { picked = p; draw(); say(`${p.name} is highlighted in the table`); }
   });
   loadCoast().catch(() => say('The coastline did not load.'));
 }
