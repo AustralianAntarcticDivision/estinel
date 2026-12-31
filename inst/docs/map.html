@@ -19,6 +19,13 @@
   input[type=date] { color-scheme: dark; }
   a { color: #93c5fd; } header a { color: inherit; text-decoration: none; margin-left: auto; }
   #map { flex: 1; min-height: 0; background: #0b1220; }
+  #wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+  /* over the map, not beside it: resizing the map would change what is in view */
+  #timeline { position: absolute; left: 0; right: 0; bottom: 0; background: #111827e0; border-top: 1px solid #4b5563; padding: 4px 12px; font-size: 12px; }
+  #timeline .bar { display: flex; gap: 8px; align-items: center; } #timeline .bar button, #timeline .bar select { font-size: 12px; padding: 1px 6px; }
+  #timeline svg { display: block; width: 100%; } #timeline text { fill: #d1d5db; font-size: 11px; }
+  #timeline g.day { cursor: pointer; } #timeline g.day:hover circle { stroke: #fff; stroke-width: 2; }
+  .ol-scale-line, .ol-attribution { margin-bottom: var(--timeline, 0px); }
   #popup { background: #1f2937; border: 1px solid #4b5563; border-radius: 6px; padding: 10px 12px; min-width: 230px; }
   #popup h2 { font-size: 15px; margin: 0 22px 6px 0; } #popup p { margin: 6px 0 0; }
   #popup .x { position: absolute; right: 6px; top: 6px; padding: 0 7px; }
@@ -42,7 +49,10 @@
   <span id="status" role="status"></span>
   <a href="catalog-browser.html">Image browser</a>
 </header>
-<div id="map"></div>
+<div id="wrap"><div id="map"></div>
+<div id="timeline"><div class="bar"><button id="tl" aria-expanded="true">Timeline</button>
+  <select id="span" aria-label="Length of timeline"><option value="60">2 months</option><option value="180">6 months</option><option value="365">1 year</option></select>
+  <span id="tlnote"></span></div><svg id="tlsvg" role="img" aria-label="Days with an image, for each site in view"></svg></div></div>
 <div id="popup" hidden></div>
 <script>
 // The site images on a zoomable map. Each PNG has a .aux.xml beside it with its
@@ -178,10 +188,51 @@ function gridSize(s, d) {
 }
 function say(t) {
   $('back').disabled = nextDay(-1) === null; $('fwd').disabled = nextDay(1) === null;
+  drawTimeline();
   const seen = inView(), on = seen.filter(s => s.days.includes(day)).map(s => s.name.replaceAll('_', ' '));
   $('status').textContent = t || (!seen.length ? 'no sites in view'
     : on.length ? `${on.length} of ${seen.length} sites in view imaged this day: ${on.slice(0, 3).join(', ')}${on.length > 3 ? '…' : ''}`
     : `none of the ${seen.length} sites in view imaged this day, showing the newest before it`);
+}
+
+// A row for each site in view, a dot for each day it was imaged. The filled dot
+// is the image on the map. Click a dot to go to that day.
+const ROWS = 8, svg = (tag, at, ...kids) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in at) e.setAttribute(k, at[k]);
+  e.append(...kids); return e;
+};
+let tlOpen = innerHeight > 600;
+function drawTimeline() {
+  const el = $('tlsvg'), seen = tlOpen ? inView() : [], span = +$('span').value;
+  $('tl').setAttribute('aria-expanded', tlOpen); $('tl').textContent = tlOpen ? 'Hide timeline' : 'Show timeline';
+  $('span').hidden = !tlOpen; el.style.display = seen.length ? '' : 'none';
+  const mid = map.getSize() ? map.getSize().map(v => v / 2) : [0, 0];
+  const away = s => { const p = map.getPixelFromCoordinate(here([s.lon, s.lat])); return Math.hypot(p[0] - mid[0], p[1] - mid[1]); };
+  const rows = seen.map(s => [away(s), s]).sort((a, b) => a[0] - b[0]).slice(0, ROWS).map(a => a[1]);
+  $('tlnote').textContent = !tlOpen ? '' : !seen.length ? 'no sites in view' : seen.length > ROWS ? `the ${ROWS} sites nearest the centre, of ${seen.length} in view: zoom in for the others` : '';
+  if (seen.length) {
+    const W = el.clientWidth || 800, left = Math.min(150, W * 0.3), rh = 16, H = rows.length * rh + 18;
+    const to = Math.min(today, day + Math.round(span / 3)), from = to - span, x = d => left + 8 + (d - from) / span * (W - left - 18);
+    el.setAttribute('viewBox', `0 0 ${W} ${H}`); el.style.height = H + 'px';
+    const out = [], m = new Date(from * DAY); m.setUTCDate(1); m.setUTCMonth(m.getUTCMonth() + 1);
+    for (; m / DAY <= to; m.setUTCMonth(m.getUTCMonth() + 1)) {
+      out.push(svg('line', { x1: x(m / DAY), x2: x(m / DAY), y1: 0, y2: H - 14, stroke: '#374151' }));
+      if (span < 300 || m.getUTCMonth() % 2 === 0) out.push(svg('text', { x: x(m / DAY) + 3, y: H - 3 }, m.toLocaleDateString('en-AU', { month: 'short', year: 'numeric', timeZone: 'UTC' })));
+    }
+    out.push(svg('line', { x1: x(day), x2: x(day), y1: 0, y2: H - 14, stroke: '#facc15' }));
+    rows.forEach((s, k) => {
+      const y = k * rh + 9, name = s.name.replaceAll('_', ' '), now = s.days[indexFor(s)];
+      out.push(svg('text', { x: left, y: y + 4, 'text-anchor': 'end' }, name.length > 22 ? name.slice(0, 21) + '…' : name),
+        svg('line', { x1: x(from), x2: x(to), y1: y, y2: y, stroke: '#4b5563' }));
+      for (const d of s.days) if (d >= from && d <= to) {
+        const g = svg('g', { class: 'day', 'data-day': d }, svg('title', {}, `${name}, ${iso(d)}`), svg('circle', { cx: x(d), cy: y, r: d === now ? 5 : 3.5, fill: d === now ? '#facc15' : '#60a5fa' }));
+        g.onclick = () => setDay(d); out.push(g);
+      }
+    });
+    el.replaceChildren(...out);
+  }
+  document.documentElement.style.setProperty('--timeline', $('timeline').offsetHeight + 'px');
 }
 
 const dotStyle = f => {
@@ -260,6 +311,7 @@ map.on('moveend', () => {
 function setDay(d) { day = Math.min(d, today); pinned = {}; $('date').value = iso(day); closePopup(); setBase(); refresh(); map.dispatchEvent('moveend'); }
 $('date').onchange = () => { if ($('date').value) setDay(dayOf($('date').value)); };
 for (const [id, step] of [['back', -1], ['fwd', 1]]) $(id).onclick = () => { const d = nextDay(step); if (d !== null) setDay(d); };
+$('tl').onclick = () => { tlOpen = !tlOpen; drawTimeline(); }; $('span').onchange = drawTimeline; addEventListener('resize', drawTimeline);
 $('base').onchange = setBase; $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
 const toCasey = () => setView('EPSG:3031', CASEY, 700, true);
 $('casey').onclick = toCasey;
