@@ -3,7 +3,7 @@
 | What | Where |
 |---|---|
 | Code | `$MYSOFTWARE/estinel`, a clone of this repo |
-| Private sites | `locations-private.csv` in the clone, mode 600, copied by hand, never committed |
+| Emperor colonies | `locations-private.csv` in the clone, copied by hand, not committed; positions are published in the catalogue |
 | Work files, logs | `/scratch/pawsey1362/$USER/estinel` (disposable) |
 | Schedule | `scrontab.txt`, 12:20 AWST daily, selected with `scron` |
 | Container | `gdal-r-python-extras_2026-10-25.sif`, set in `config.sh` |

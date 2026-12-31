@@ -55,7 +55,7 @@ test_that("an image with a missing view is kept but marked", {
 
 test_that("catalogue JSON keeps the shape the browser reads", {
   x <- tibble::tibble(location = c("A", "A", "B"), SITE_ID = c("s1", "s1", "s2"), purpose = c("base,heard", "base,heard", "none"),
-                      lon = c(110.5, 110.5, 0), lat = -66.3, private = c(FALSE, FALSE, TRUE),
+                      lon = c(110.5, 110.5, 0), lat = -66.3,
                       solarday = D(c("2026-12-28", "2026-12-29", "2026-12-29")))
   j <- jsonlite::fromJSON(catalog_json(x, "c", "https://h/b"), simplifyVector = FALSE)$locations
   expect_length(j, 2)
@@ -63,7 +63,7 @@ test_that("catalogue JSON keeps the shape the browser reads", {
   expect_equal(j[[1]]$lon, 110.5)
   expect_true(j[[1]]$near_casey)
   expect_false(j[[2]]$near_casey)
-  expect_null(j[[2]]$lat)  # private coordinates are never published
+  expect_equal(j[[2]]$lat, -66.3)
   im <- j[[1]]$images[[2]]
   expect_equal(im$date, "2026-12-29")
   expect_equal(im$url$view_hist, "https://h/b/c/2026/12/29/A_2026-12-29_histeq.png")

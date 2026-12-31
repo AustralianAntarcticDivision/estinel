@@ -111,7 +111,7 @@ The image catalog uses a JSON format with a hierarchical structure:
 ## How it runs
 
 `_targets.R` is the pipeline and `R/config.R` its settings. Sites are rows in
-`inst/extdata/locations.csv`; sites whose coordinates should not be public go in
+`inst/extdata/locations.csv`; the emperor colonies are in
 `locations-private.csv`, which git ignores. Each run searches for new scenes,
 makes them nearest-to-Casey and newest first, then rebuilds the catalogue from
 what is in the bucket. The daily job, and how to do a trial run, are in
