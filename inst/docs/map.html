@@ -31,7 +31,9 @@
   #popup .x { position: absolute; right: 6px; top: 6px; padding: 0 7px; }
   #popup .looks { display: flex; gap: 6px; margin-top: 8px; } #popup .looks button { padding: 3px; font-size: 12px; }
   #popup .looks img { display: block; width: 75px; height: 75px; }
-  #status { color: #9ca3af; font-size: 12px; }
+  /* one line, whatever it says: a second line would resize the map */
+  #status { color: #9ca3af; font-size: 12px; line-height: 18px; height: 18px; flex: 1 1 260px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #tlnote { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -82,11 +84,11 @@ let sites = [], collection = '', crs = 'EPSG:3031', day = today, pinned = {}, lo
 const dayLayer = new ol.layer.Tile(), esriLayer = new ol.layer.Tile({ source: new ol.source.XYZ({
   url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   maxZoom: 17, crossOrigin: 'anonymous', attributions: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }) });
-const images = new ol.layer.Group(), dots = new ol.layer.Vector({ zIndex: 10, source: new ol.source.Vector(), declutter: true });
+const images = new ol.layer.Group(), dots = new ol.layer.Vector({ zIndex: 10, source: new ol.source.Vector(), declutter: true, updateWhileAnimating: true, updateWhileInteracting: true });
 const popup = new ol.Overlay({ element: $('popup'), offset: [0, -12], positioning: 'bottom-center', autoPan: { margin: 20 } });
 // the coast, ice shelves included, stays in sight over cloud: drawn above the images
 const edge = (color, width) => new ol.style.Style({ stroke: new ol.style.Stroke({ color, width }) });
-const coast = new ol.layer.Vector({ zIndex: 5, source: new ol.source.Vector({ attributions: 'Coastline: SCAR Antarctic Digital Database, Natural Earth' }), style: [edge('#111827b0', 3.5), edge('#ff4fa3', 1.5)] });
+const coast = new ol.layer.Vector({ zIndex: 5, updateWhileAnimating: true, updateWhileInteracting: true, source: new ol.source.Vector({ attributions: 'Coastline: SCAR Antarctic Digital Database, Natural Earth' }), style: [edge('#111827b0', 3.5), edge('#ff4fa3', 1.5)] });
 let coastLines = [];     // longitude, latitude
 function drawCoast() {
   const s = coast.getSource(); s.clear();
@@ -94,7 +96,7 @@ function drawCoast() {
 }
 // the stretch the Coast page covers: the outline of its newest clear image (longitude, latitude)
 const AREA = [[111.297,-66.452],[111.463,-66.62],[110.179,-66.813],[110.022,-66.643],[109.16,-66.765],[109.011,-66.593],[108.146,-66.709],[108.004,-66.537],[107.136,-66.646],[107.003,-66.473],[106.133,-66.576],[106.007,-66.402],[105.136,-66.499],[105.018,-66.325],[104.146,-66.416],[104.036,-66.24],[103.163,-66.326],[103.062,-66.149],[102.189,-66.228],[102.095,-66.052],[99.904,-66.224],[99.828,-66.046],[98.949,-66.105],[98.881,-65.927],[98.005,-65.98],[97.943,-65.801],[97.07,-65.848],[97.017,-65.669],[96.147,-65.71],[96.1,-65.531],[95.234,-65.566],[95.194,-65.387],[94.332,-65.417],[94.145,-64.34],[94.454,-64.33],[94.462,-64.375],[94.669,-64.368],[94.893,-64.45],[95.204,-64.438],[95.213,-64.483],[96.075,-64.582],[96.201,-64.666],[96.514,-64.651],[96.49,-64.562],[96.673,-64.462],[96.88,-64.452],[96.945,-64.313],[97.048,-64.307],[97.074,-64.396],[97.896,-64.349],[97.953,-64.527],[98.778,-64.475],[98.842,-64.653],[99.669,-64.595],[99.739,-64.772],[100.568,-64.709],[100.646,-64.885],[101.889,-64.78],[101.976,-64.956],[102.804,-64.879],[102.899,-65.054],[103.727,-64.971],[103.829,-65.146],[104.657,-65.058],[104.765,-65.232],[105.593,-65.137],[105.709,-65.311],[106.535,-65.211],[106.658,-65.384],[107.482,-65.278],[107.613,-65.45],[108.435,-65.338],[108.572,-65.509],[109.392,-65.392],[109.537,-65.562],[110.353,-65.439],[110.505,-65.608],[111.318,-65.479],[111.801,-65.982],[111.389,-66.049],[111.718,-66.385],[111.297,-66.452]];
-const area = new ol.layer.Vector({ zIndex: 6, source: new ol.source.Vector(), style: f => [edge('#111827b0', 4), new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#facc15', width: 2, lineDash: [8, 6] }),
+const area = new ol.layer.Vector({ zIndex: 6, updateWhileAnimating: true, updateWhileInteracting: true, source: new ol.source.Vector(), style: f => [edge('#111827b0', 4), new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#facc15', width: 2, lineDash: [8, 6] }),
   text: new ol.style.Text({ text: 'Coast page: Casey to Shackleton', placement: 'point', overflow: true, font: '600 13px system-ui, sans-serif', fill: new ol.style.Fill({ color: '#fde68a' }), stroke: new ol.style.Stroke({ color: '#111827', width: 3 }) }) })] });
 function drawArea() { area.getSource().clear(); area.getSource().addFeature(new ol.Feature(new ol.geom.Polygon([AREA.map(here)]))); }
 const inArea = ll => area.getVisible() && area.getSource().getFeatures()[0].getGeometry().intersectsCoordinate(here(ll));
@@ -203,13 +205,15 @@ async function refresh() {
     const [p, img] = await Promise.all([position(j.s, j.d), picture(url)]);
     if (mine !== pass) return;
     left--; if (!left) say();
-    drop(j.s.name);
-    if (!p || !img) return;
+    if (!p || !img) return drop(j.s.name);
     const full = j.thumb ? await gridSize(j.s, j.d) : [img.naturalWidth, img.naturalHeight];
     if (mine !== pass || !full) return;
     const layer = new ol.layer.Image({ zIndex: 1 / (1 + p.dx * full[0] / 1e6), source: new ol.source.ImageStatic({ url, projection: p.crs,
       imageExtent: [p.x, p.y - full[1] * p.dy, p.x + full[0] * p.dx, p.y], attributions: 'Contains modified Copernicus Sentinel data' }) });
+    // the old image stays until the new one is drawn, or there would be a blink between them
+    const old = shown.get(j.s.name)?.layer, done = () => images.getLayers().remove(old);
     images.getLayers().push(layer); shown.set(j.s.name, { key: j.key, layer });
+    if (old) { map.once('rendercomplete', done); setTimeout(done, 3000); }
   }));
 }
 function drop(name) { const o = shown.get(name); if (o) { images.getLayers().remove(o.layer); shown.delete(name); } }
@@ -224,7 +228,7 @@ function say(t) {
   $('back').disabled = nextDay(-1) === null; $('fwd').disabled = nextDay(1) === null;
   drawTimeline();
   const seen = inView(), on = seen.filter(s => s.days.includes(day)).map(s => s.name.replaceAll('_', ' '));
-  $('status').textContent = t || (!seen.length ? 'no sites in view'
+  $('status').title = $('status').textContent = t || (!seen.length ? 'no sites in view'
     : on.length ? `${on.length} of ${seen.length} sites in view imaged this day: ${on.slice(0, 3).join(', ')}${on.length > 3 ? '…' : ''}`
     : `none of the ${seen.length} sites in view imaged this day, showing the newest before it`);
 }
@@ -244,15 +248,17 @@ let tlOpen = innerHeight > 600;
 function drawTimeline() {
   const el = $('tlsvg'), seen = tlOpen ? inView() : [], span = +$('span').value;
   $('tl').setAttribute('aria-expanded', tlOpen); $('tl').textContent = tlOpen ? 'Hide timeline' : 'Show timeline';
-  $('span').hidden = !tlOpen; el.style.display = seen.length ? '' : 'none';
+  $('span').hidden = !tlOpen; el.style.display = tlOpen ? '' : 'none';
   const mid = map.getSize() ? map.getSize().map(v => v / 2) : [0, 0];
   const away = s => { const p = map.getPixelFromCoordinate(here([s.lon, s.lat])); return Math.hypot(p[0] - mid[0], p[1] - mid[1]); };
-  const rows = seen.map(s => [away(s), s]).sort((a, b) => a[0] - b[0]).slice(0, ROWS).map(a => a[1]);
+  const rows = seen.map(s => [away(s), s]).sort((a, b) => a[0] - b[0]).slice(0, ROWS).map(a => a[1]).sort((a, b) => sites.indexOf(a) - sites.indexOf(b));      // the same order at every zoom
   $('tlnote').textContent = !tlOpen ? '' : !seen.length ? 'no sites in view' : seen.length > ROWS ? `the ${ROWS} sites nearest the centre, of ${seen.length} in view: zoom in for the others` : '';
+  if (!seen.length) el.replaceChildren();
+  el.style.height = ROWS * 16 + 18 + 'px';      // always room for every row, so the panel does not jump about
   if (seen.length) {
-    const W = el.clientWidth || 800, left = Math.min(150, W * 0.3), rh = 16, H = rows.length * rh + 18;
+    const W = el.clientWidth || 800, left = Math.min(150, W * 0.3), rh = 16, H = ROWS * rh + 18;
     const to = Math.min(today, day + Math.round(span / 3)), from = to - span, x = d => left + 8 + (d - from) / span * (W - left - 18);
-    el.setAttribute('viewBox', `0 0 ${W} ${H}`); el.style.height = H + 'px';
+    el.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const out = [], m = new Date(from * DAY); m.setUTCDate(1); m.setUTCMonth(m.getUTCMonth() + 1);
     for (; m / DAY <= to; m.setUTCMonth(m.getUTCMonth() + 1)) {
       out.push(svg('line', { x1: x(m / DAY), x2: x(m / DAY), y1: 0, y2: H - 14, stroke: '#374151' }));

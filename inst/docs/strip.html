@@ -37,6 +37,7 @@
 <script src="nav.js"></script>
 <header class="bar">
   <label>Image <select id="layer"><option value="days">One day at a time, Shackleton end</option></select></label>
+  <span id="nodays" role="status" hidden>No daily images here yet, only at the Shackleton end. <button id="godays">Go there</button></span>
   <label><input type="checkbox" id="showcoast" checked> coastline</label>
   <label><input type="checkbox" id="showknown" checked> <span class="key" style="border-color:#00d5f8"></span> known colonies</label>
   <label class="pts" hidden><input type="checkbox" id="showpts" checked> <span class="key" style="border-color:#facc15"></span> points</label>
@@ -121,11 +122,15 @@ function bars() {
 function showDay(i) { dayI = i; display(days[i]); bars(); save(); }
 function step(by) { inView(); for (let i = dayI + by; days[i]; i += by) if (stops(days[i])) return showDay(i); }
 function pick() {
-  const v = $('layer').value; $('step').hidden = v !== 'days'; map.updateSize();
+  const v = $('layer').value; $('nodays').hidden = true; $('step').hidden = v !== 'days'; map.updateSize();
   if (v !== 'days') return display(wide.find(q => q.id === v));
-  map.renderSync(); inView(); if (!days.some(d => d.seen >= .3)) { whole(); map.renderSync(); inView(); }
+  map.renderSync(); inView();
+  if (!days.some(d => d.seen > 0)) {      // none here: stay put and say so, rather than jump to where there are some
+    if (!wide.length) { whole(); map.renderSync(); inView(); }
+    else { const q = wide.includes(shown) ? shown : wide[0]; $('layer').value = q.id; $('step').hidden = true; $('nodays').hidden = false; map.updateSize(); return display(q); }
+  }
   if (dayI < 0) dayI = days.findIndex(d => d.id === wantDay);
-  if (dayI < 0) { dayI = days.findLastIndex(d => d.clear >= .3); if (dayI < 0) dayI = days.length - 1; }
+  if (!(days[dayI]?.seen > 0)) { dayI = days.findLastIndex(d => d.clear >= .3); if (dayI < 0) dayI = days.findLastIndex(d => d.seen > 0); if (dayI < 0) dayI = days.length - 1; }
   showDay(dayI); $('days').children[dayI].scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function whole() {      // north up; the daily images may cover only part of the area
@@ -162,7 +167,7 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText([COL
 
 for (const id in SHOW) $(id).onchange = () => { show(id, $(id).checked); save(); };
 $('alloff').onclick = () => { for (const id in SHOW) show(id, false); save(); }; $('allon').onclick = () => { for (const id in SHOW) show(id, true); save(); };
-$('strong').onchange = () => $('map').classList.toggle('strong', $('strong').checked); $('home').onclick = whole; $('layer').onchange = () => { pick(); save(); }; $('older').onclick = () => step(-1); $('newer').onclick = () => step(1); $('skip').onchange = bars;
+$('strong').onchange = () => $('map').classList.toggle('strong', $('strong').checked); $('godays').onclick = () => { $('layer').value = 'days'; whole(); pick(); save(); }; $('home').onclick = whole; $('layer').onchange = () => { pick(); save(); }; $('older').onclick = () => step(-1); $('newer').onclick = () => step(1); $('skip').onchange = bars;
 addEventListener('keydown', e => {
   if ($('layer').value !== 'days' || e.altKey || e.ctrlKey || e.metaKey || e.target.matches?.('select, input:not([type=checkbox])')) return;
   if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else return; e.preventDefault();
