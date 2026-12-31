@@ -58,7 +58,7 @@
 <section class="pts" hidden>
   <div class="bar"><h2>Points to look at</h2><span class="soft">Brown patches found by searching the images. None is confirmed as anything.</span></div>
   <div class="bar"><button id="copy">Copy table</button><button id="csv">Save CSV</button><button id="gpx">Save GPX</button><span id="msg" role="status" class="soft"></span></div>
-  <div class="scroll"><table id="pts"><thead><tr><th>Name</th><th>Days</th><th>Priority</th><th>Latitude</th><th>Longitude</th><th>What the image shows</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="pts"><thead><tr><th>Name</th><th>Days</th><th>Evidence</th><th>Latitude</th><th>Longitude</th><th>What the image shows</th><th></th></tr></thead><tbody></tbody></table></div>
   <h2 style="margin-top:16px">How to read them</h2><div id="notes"></div>
 </section>
 <script>
@@ -183,10 +183,10 @@ function draw() {
   put(pointL, points);
   $('pts').tBodies[0].replaceChildren(...points.map(p => el('tr', { className: p === picked ? 'on' : '' }, el('td', { textContent: p.name }),
     el('td', {}, ...(p.days?.length ? [...p.days, ...(p.also || [])].map((id, i) => el('button', { className: 'day' + (i ? ' more' : ''), textContent: short(id), title: `${i ? 'Compare' : 'Open'} ${niceId(id)} at ${p.name}`, onclick: () => openDay(p, id) })) : [p.date])),
-    ...[p.priority || '', lat(p), lon(p)].map(textContent => el('td', { textContent })), el('td', { className: 'why', textContent: p.why }),
+    ...[p.evidence || '', lat(p), lon(p)].map(textContent => el('td', { textContent })), el('td', { className: 'why', textContent: p.why }),
     el('td', {}, el('button', { textContent: 'Find', ariaLabel: 'Find ' + p.name, onclick: () => find(p) })))));
 }
-const COLS = ['name', 'priority', 'latitude', 'longitude', 'lat_dms', 'lon_dms', 'lat_decimal', 'lon_decimal', 'image', 'note'], rows = () => points.map(p => [p.name, p.priority || '', lat(p), lon(p), dms(p.lat, 'NS'), dms(p.lon, 'EW'), p.lat.toFixed(5), p.lon.toFixed(5), p.date, p.why]);
+const COLS = ['name', 'evidence', 'latitude', 'longitude', 'lat_dms', 'lon_dms', 'lat_decimal', 'lon_decimal', 'image', 'note'], rows = () => points.map(p => [p.name, p.evidence || '', lat(p), lon(p), dms(p.lat, 'NS'), dms(p.lon, 'EW'), p.lat.toFixed(5), p.lon.toFixed(5), p.date, p.why]);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // a cell that starts like a formula would run as one in a spreadsheet; numbers are left alone
 const safe = v => { v = String(v); return /^[=+\-@\t\r]/.test(v) && isNaN(v) ? "'" + v : v; };
