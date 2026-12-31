@@ -45,6 +45,9 @@ estinel creates a catalog of Sentinel-2 imagery with:
 over that day's satellite picture, in polar or world view. Click anywhere to look for Sentinel-2 there in
 [rangefinder](https://hypertidy.github.io/rangefinder/).
 
+**Along the coast:** [Shackleton, day by day](https://projects.pawsey.org.au/estinel/catalog/strip.html) steps through whole
+Sentinel-2 and Landsat images of the coast between colonies, October to December 2026. It is a fixed set for now.
+
 The browser provides:
 
 - **Multiple view modes** - Single image, slider comparison, and side-by-side viewing

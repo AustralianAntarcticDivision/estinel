@@ -100,3 +100,15 @@ test_that("clear days are the ones that show the same ground", {
   expect_equal(unique(clear_code(ground_match(do.call(rbind, cloud), days[1:20]))), "-")
   expect_equal(clear_code(c(NA, .9, .1)), c("-", "2", "-"))  # too few images
 })
+
+test_that("the live pages only link to pages that are uploaded with them", {
+  docs <- test_path("../../inst/docs"); job <- test_path("../../pawsey/daily.sh")
+  skip_if_not(file.exists(job))
+  up <- strsplit(sub(".*for f in (.*); do.*", "\\1", grep("for f in .*map.html", readLines(job), value = TRUE)), " ")[[1]]
+  expect_true(all(file.exists(file.path(docs, up))))
+  for (page in grep("html$", up, value = TRUE)) {
+    x <- paste(readLines(file.path(docs, page), warn = FALSE), collapse = "\n")
+    links <- regmatches(x, gregexpr('(?<=href=")[a-z-]+[.]html', x, perl = TRUE))[[1]]
+    expect_true(all(links %in% up), info = page)
+  }
+})
