@@ -14,6 +14,7 @@
   header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: #1f2937; }
   button, select, input, header a { font: inherit; color: inherit; background: #374151; border: 1px solid #4b5563; border-radius: 4px; padding: 4px 9px; }
   button { cursor: pointer; } button:hover, header a:hover { background: #4b5563; }
+  button:disabled { opacity: .4; cursor: default; }
   button[aria-pressed=true] { background: #2563eb; border-color: #3b82f6; }
   input[type=date] { color-scheme: dark; }
   a { color: #93c5fd; } header a { color: inherit; text-decoration: none; margin-left: auto; }
@@ -33,9 +34,9 @@
   <button id="v3031">Antarctica</button>
   <button id="v3857">World</button>
   <input id="find" list="names" placeholder="go to a site" size="18" aria-label="Go to a site"><datalist id="names"></datalist>
-  <span><button id="back" title="One day earlier" aria-label="One day earlier">&lsaquo;</button>
+  <span><button id="back" title="Previous day with an image in view" aria-label="Previous day with an image in view">&lsaquo;</button>
   <input type="date" id="date" aria-label="Show images up to this date">
-  <button id="fwd" title="One day later" aria-label="One day later">&rsaquo;</button></span>
+  <button id="fwd" title="Next day with an image in view" aria-label="Next day with an image in view">&rsaquo;</button></span>
   <select id="base" aria-label="Background"><option value="day">Background: that day</option><option value="esri">Background: detailed, undated</option></select>
   <select id="look" aria-label="Image contrast"><option value="best">Contrast: best for each</option><option value="q128">Contrast: Bright</option><option value="histeq">Contrast: Strong</option><option value="stretch">Contrast: Natural</option></select>
   <span id="status" role="status"></span>
@@ -118,6 +119,23 @@ function position(s, d) {   // { crs, origin x and y, pixel size } or null; the 
 }
 const picture = url => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; });
 
+// sites with any of their image area on screen
+function inView() {
+  const [w, h] = map.getSize() || [0, 0], res = map.getView().getResolution();
+  return sites.filter(s => {
+    const c = here([s.lon, s.lat]), p = map.getPixelFromCoordinate(c), r = s.size / 2 / (res * ol.proj.getPointResolution(crs, 1, c));
+    return p && p[0] > -r && p[0] < w + r && p[1] > -r && p[1] < h + r;
+  });
+}
+// the nearest day before (-1) or after (1) with an image of a site in view
+function nextDay(step) {
+  let found = null;
+  for (const s of inView()) for (const d of s.days) {
+    if (step < 0 ? d < day && (found === null || d > found) : d > day && (found === null || d < found)) found = d;
+  }
+  return found;
+}
+
 const shown = new Map();   // site name -> { key, layer }
 let pass = 0;
 async function refresh() {
@@ -159,8 +177,11 @@ function gridSize(s, d) {
     .then(b => { const v = new DataView(b); return [v.getUint32(16), v.getUint32(20)]; }).catch(() => { delete sizes[url]; return null; });
 }
 function say(t) {
-  const n = sites.filter(s => indexFor(s) >= 0).length;
-  $('status').textContent = t || `${n} sites, newest image up to ${iso(day)}`;
+  $('back').disabled = nextDay(-1) === null; $('fwd').disabled = nextDay(1) === null;
+  const seen = inView(), on = seen.filter(s => s.days.includes(day)).map(s => s.name.replaceAll('_', ' '));
+  $('status').textContent = t || (!seen.length ? 'no sites in view'
+    : on.length ? `${on.length} of ${seen.length} sites in view imaged this day: ${on.slice(0, 3).join(', ')}${on.length > 3 ? '…' : ''}`
+    : `none of the ${seen.length} sites in view imaged this day, showing the newest before it`);
 }
 
 const dotStyle = f => {
@@ -238,7 +259,7 @@ map.on('moveend', () => {
 });
 function setDay(d) { day = Math.min(d, today); pinned = {}; $('date').value = iso(day); closePopup(); setBase(); refresh(); map.dispatchEvent('moveend'); }
 $('date').onchange = () => { if ($('date').value) setDay(dayOf($('date').value)); };
-$('back').onclick = () => setDay(day - 1); $('fwd').onclick = () => setDay(day + 1);
+for (const [id, step] of [['back', -1], ['fwd', 1]]) $(id).onclick = () => { const d = nextDay(step); if (d !== null) setDay(d); };
 $('base').onchange = setBase; $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
 const toCasey = () => setView('EPSG:3031', CASEY, 700, true);
 $('casey').onclick = toCasey;
