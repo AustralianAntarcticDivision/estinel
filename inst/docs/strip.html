@@ -20,8 +20,9 @@
   .key { width: 12px; height: 12px; border-radius: 50%; border: 2px solid; }
   #map { height: 66vh; min-height: 340px; background: #0b1220; }
   #day { font-weight: 600; min-width: min(430px, 100%); font-variant-numeric: tabular-nums; }
-  #days { min-height: 40px; display: flex; gap: 2px; overflow-x: auto; flex: 1 1 100%; padding: 3px 2px; }
+  #days { min-height: 62px; display: flex; gap: 2px; overflow-x: auto; flex: 1 1 100%; padding: 4px 12px 24px 2px; }
   #days button { height: 34px; flex: 1 0 12px; max-width: 26px; padding: 0; border-radius: 2px; border-color: transparent; background: linear-gradient(to top, #7dd3fc var(--h), #374151 0); }
+  #days button { position: relative; flex-shrink: 0; } #days button[data-tick]::after { content: attr(data-tick); position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); font-size: 12px; line-height: 14px; font-weight: 400; white-space: nowrap; color: #9ca3af; pointer-events: none; } #days button.m::after { left: 0; transform: none; font-weight: 700; color: inherit; } #days button.m ~ button.m { margin-left: 9px; } #days button.m ~ button.m::before { content: ''; position: absolute; left: -7px; top: -2px; bottom: -20px; border-left: 2px solid #9ca3af; }
   #map.strong .img { filter: brightness(.68) contrast(3.5); }
   #days button.none { display: none; } #days button.pt { box-shadow: inset 0 7px 0 #facc15; }
   #days button.also { box-shadow: inset 0 3px 0 #facc15; } td .day.more { background: none; border-color: transparent; text-decoration: underline; color: inherit; }
@@ -128,6 +129,17 @@ function chooseDay(force) {      // a point's own day first, else keep the day, 
   if (days[i]?.seen > 0) return i; if (days[dayI]?.seen > 0) return dayI;
   const clear = days.findLastIndex(d => d.clear >= .3); return clear >= 0 ? clear : days.findLastIndex(d => d.seen > 0);
 }
+function ticks(date) {      // month starts and some day numbers under the bars that show; date(i) is 'YYYY-MM-DD'
+  const B = [...$('days').children]; let month = '', end = -99; const seen = [];
+  B.forEach((b, i) => { b.classList.remove('m'); delete b.dataset.tick; if (!b.classList.contains('none')) { const [, m, d] = date(i).split('-'); seen.push([b, m, +d, m !== month]); month = m; } });
+  for (const [b, , , first] of seen) b.classList.toggle('m', first);
+  const at = seen.map(([b]) => b.offsetLeft + b.offsetWidth / 2), name = m => new Date(Date.UTC(2026, m - 1, 1)).toLocaleDateString('en-AU', { month: 'short', timeZone: 'UTC' });
+  seen.forEach(([b, m, d, first], k) => {
+    const w = first ? 44 : 20, left = first ? b.offsetLeft : at[k] - 10, next = seen.findIndex((q, j) => j > k && q[3]);
+    if (!first && (left < end + 10 || next > 0 && left + w > seen[next][0].offsetLeft - 4 || seen[k - 1]?.[2] === d)) return;
+    b.dataset.tick = first ? `${d} ${name(m)}` : d; end = left + w;
+  });
+}
 function bars() {
   if ($('layer').value !== 'days' || !days.length) return;
   inView(); const none = wide.length > 0 && !days.some(d => d.seen > 0); if (none !== bare) { setBare(none); if (!none) return showDay(chooseDay()); }
@@ -135,6 +147,7 @@ function bars() {
   const near = points.filter(p => inside(p) !== null), names = f => near.filter(f).map(p => p.name).join(', '); for (const d of days) { d.best = names(p => p.days?.[0] === d.id); d.also = names(p => onDay(p, d) && p.days[0] !== d.id || p.also?.includes(d.id)); }
   [...$('days').children].forEach((b, i) => { const d = days[i], t = `${dayName(d)}, ${d.seen ? pc(d) + '% of the view clear' : 'not over this view'}${d.best ? '. Best day for ' + d.best : ''}${d.also ? '. Compare at ' + d.also : ''}`; b.style.setProperty('--h', pc(d) + '%'); b.className = (d.seen ? '' : 'none') + (d.best ? ' pt' : d.also ? ' also' : ''); b.title = b.ariaLabel = t; b.setAttribute('aria-current', i === dayI && !none); });
   const d = days[dayI]; $('day').textContent = none ? 'No daily images here' : d ? `${dayName(d)}: ${pc(d)}% clear${d.best ? ', best day for ' + d.best : d.also ? ', compare at ' + d.also : ''}` : '';
+  ticks(i => days[i].date);
   $('older').disabled = !days.some((q, i) => i < dayI && stops(q)); $('newer').disabled = !days.some((q, i) => i > dayI && stops(q));
 }
 function showDay(i) { dayI = i; display(days[i]); bars(); save(); }
