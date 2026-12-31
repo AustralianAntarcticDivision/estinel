@@ -40,12 +40,14 @@
   <button id="casey">Casey</button>
   <button id="v3031">Antarctica</button>
   <button id="v3857">World</button>
+  <select id="region" aria-label="Go to a region"><option value="">go to a region</option></select>
   <input id="find" list="names" placeholder="go to a site" size="18" aria-label="Go to a site"><datalist id="names"></datalist>
   <span><button id="back" title="Previous day with an image in view" aria-label="Previous day with an image in view">&lsaquo;</button>
   <input type="date" id="date" aria-label="Show images up to this date">
   <button id="fwd" title="Next day with an image in view" aria-label="Next day with an image in view">&rsaquo;</button></span>
   <select id="base" aria-label="Background"><option value="day">Background: that day</option><option value="esri">Background: detailed, undated</option></select>
   <select id="look" aria-label="Image contrast"><option value="best">Contrast: best for each</option><option value="q128">Contrast: Bright</option><option value="histeq">Contrast: Strong</option><option value="stretch">Contrast: Natural</option></select>
+  <label><input type="checkbox" id="coast" checked> coastline</label>
   <span id="status" role="status"></span>
   <a href="catalog-browser.html">Image browser</a>
 </header>
@@ -82,7 +84,27 @@ const dayLayer = new ol.layer.Tile(), esriLayer = new ol.layer.Tile({ source: ne
   maxZoom: 17, crossOrigin: 'anonymous', attributions: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }) });
 const images = new ol.layer.Group(), dots = new ol.layer.Vector({ zIndex: 10, source: new ol.source.Vector(), declutter: true });
 const popup = new ol.Overlay({ element: $('popup'), offset: [0, -12], positioning: 'bottom-center', autoPan: { margin: 20 } });
-const map = new ol.Map({ target: 'map', layers: [esriLayer, dayLayer, images, dots], overlays: [popup],
+// the coast, ice shelves included, stays in sight over cloud: drawn above the images
+const edge = (color, width) => new ol.style.Style({ stroke: new ol.style.Stroke({ color, width }) });
+const coast = new ol.layer.Vector({ zIndex: 5, source: new ol.source.Vector({ attributions: 'Coastline: SCAR Antarctic Digital Database, Natural Earth' }), style: [edge('#111827b0', 3.5), edge('#ff4fa3', 1.5)] });
+let coastLines = [];     // longitude, latitude
+function drawCoast() {
+  const s = coast.getSource(); s.clear();
+  s.addFeature(new ol.Feature(new ol.geom.MultiLineString(coastLines.filter(l => crs === 'EPSG:3857' || l[0][1] < -40).map(l => l.map(here).filter(p => p.every(isFinite))))));
+}
+async function loadCoast() {
+  const j = await fetch('coast.json').then(r => r.json());
+  for (const { scale, lines } of [j.antarctica, j.elsewhere]) for (const v of lines) {
+    let x = 0, y = 0, line = [];
+    for (let i = 0; i < v.length; i += 2) {
+      if (i && Math.abs(v[i]) > 180 * scale) { if (line.length > 1) coastLines.push(line); line = []; }   // over the date line
+      x += v[i]; y += v[i + 1]; line.push([x / scale, y / scale]);
+    }
+    if (line.length > 1) coastLines.push(line);
+  }
+  drawCoast();
+}
+const map = new ol.Map({ target: 'map', layers: [esriLayer, dayLayer, images, coast, dots], overlays: [popup],
   controls: ol.control.defaults.defaults().extend([new ol.control.ScaleLine()]) });
 
 // NASA's daily global image, served ready-made in both map projections
@@ -103,9 +125,10 @@ const northUp = lon => crs === 'EPSG:3031' ? -lon * Math.PI / 180 : 0;
 function setView(c, ll, resolution, turn) {
   crs = c;
   map.setView(new ol.View({ projection: c, center: here(ll), resolution, rotation: turn ? northUp(ll[0]) : 0,
-    minResolution: 2, maxResolution: c === 'EPSG:3031' ? 32768 : 156543, constrainResolution: false }));
+    minResolution: 2, maxResolution: c === 'EPSG:3031' ? 32768 : 156543, constrainResolution: false,
+    multiWorld: true }));
   $('v3031').setAttribute('aria-pressed', c === 'EPSG:3031'); $('v3857').setAttribute('aria-pressed', c === 'EPSG:3857');
-  closePopup(); setBase(); drawDots(); refresh();
+  closePopup(); setBase(); drawDots(); drawCoast(); refresh();
 }
 
 // newest image on or before the chosen date, unless one was stepped to
@@ -324,11 +347,31 @@ function setDay(d) { day = Math.min(d, today); pinned = {}; $('date').value = is
 $('date').onchange = () => { if ($('date').value) setDay(dayOf($('date').value)); };
 for (const [id, step] of [['back', -1], ['fwd', 1]]) $(id).onclick = () => { const d = nextDay(step); if (d !== null) setDay(d); };
 $('tl').onclick = () => { tlOpen = !tlOpen; drawTimeline(); }; $('span').onchange = drawTimeline; $('clearonly').onchange = () => say(); addEventListener('resize', drawTimeline);
-$('base').onchange = setBase; $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
+$('base').onchange = setBase; $('coast').onchange = () => coast.setVisible($('coast').checked);
+loadCoast().catch(e => console.warn('no coastline', e)); $('look').onchange = () => { looks = {}; closePopup(); refresh(); };
 const toCasey = () => setView('EPSG:3031', CASEY, 700, true);
 $('casey').onclick = toCasey;
 $('v3031').onclick = () => setView('EPSG:3031', [0, -90], 5.6e6 / Math.min(...map.getSize()));
 $('v3857').onclick = () => setView('EPSG:3857', [147, -45], 9000);
+// name, west, east, south, north: a site belongs to the first box it is in, and
+// the view is fitted to the sites, so a new site needs no change here
+const REGIONS = [
+  ['Casey and Wilkes Land', 95, 136, -70, -60], ['Davis and Prydz Bay', 72, 95, -80, -60], ['Mawson and Enderby Land', 45, 72, -80, -60],
+  ['Dronning Maud Land', -20, 45, -90, -60], ['Antarctic Peninsula', -80, -55, -73, -60],
+  ['West Antarctica', -180, -80, -90, -60], ['Ross Sea', 160, 180, -90, -60], ['Adélie and George V Land', 136, 160, -72, -60], ['Dome C', 115, 130, -80, -70],
+  ['Weddell Sea', -80, -20, -90, -60],
+  ['Heard, Kerguelen and Crozet', 45, 80, -60, -45], ['Macquarie and Campbell Islands', 155, 175, -60, -50], ['South Sandwich Islands', -40, -20, -60, -50],
+  ['Tasmania and Bass Strait', 143, 149, -45, -38], ['Everywhere else', -180, 180, -90, 90]];
+const regionOf = s => REGIONS.find(([, w, e, b, t]) => s.lon >= w && s.lon <= e && s.lat >= b && s.lat <= t)[0];
+function goRegion(name) {
+  const at = sites.filter(s => regionOf(s) === name).map(s => [s.lon, s.lat]);
+  if (!at.length) return;
+  const mean = k => at.reduce((a, p) => a + p[k], 0) / at.length, polar = at.every(p => p[1] < -60);
+  setView(polar ? 'EPSG:3031' : 'EPSG:3857', [mean(0), mean(1)], 1000, polar);
+  // clear of the timeline, which lies over the bottom of the map and may grow to all its rows
+  map.getView().fit(new ol.geom.MultiPoint(at.map(here)), { padding: [40, 60, tlOpen ? 50 + 18 + ROWS * 16 + 40 : 60, 60], minResolution: 150 });
+}
+$('region').onchange = () => { goRegion($('region').value); $('region').value = ''; };
 $('find').onchange = () => { const s = sites.find(t => t.name.replaceAll('_', ' ') === $('find').value); if (s) { goTo(s); $('find').value = ''; } };
 
 const h = location.hash.slice(1).split('/');
@@ -340,6 +383,10 @@ if (h.length === 6 && ['3031', '3857'].includes(h[0]) && h.slice(1, 5).every(v =
 fetch('map-sites.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => {
   sites = j.sites; collection = j.collection;
   for (const s of sites) s.clear ||= '-'.repeat(s.days.length);
+  for (const n of new Set(REGIONS.map(g => g[0]))) {
+    const k = sites.filter(s => regionOf(s) === n).length;
+    if (k) $('region').append(el('option', { value: n, textContent: `${n} (${k})` }));
+  }
   $('names').replaceChildren(...sites.map(s => el('option', { value: s.name.replaceAll('_', ' ') })));
   drawDots(); refresh();
 }).catch(e => { $('status').textContent = 'Could not load the site list (' + e.message + ')'; });
