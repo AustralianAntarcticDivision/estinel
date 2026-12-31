@@ -14,4 +14,4 @@
 #SCRON --chdir=/software/projects/pawsey1362/mdsumner/estinel
 #SCRON --output=/scratch/pawsey1362/mdsumner/estinel/estinel-daily-%j.out
 #SCRON --open-mode=append
-20 12 * * * git pull -q --ff-only; bash -l pawsey/daily.sh
+20 12 * * * git pull -q --ff-only; bash -l pawsey/daily.sh live

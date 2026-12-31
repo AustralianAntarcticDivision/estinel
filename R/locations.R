@@ -10,7 +10,9 @@ read_locations <- function(public = "inst/extdata/locations.csv",
          " (set ESTINEL_PRIVATE_LOCATIONS= to run without it)")
   }
   files <- c(public, if (nzchar(private)) private)
-  x <- dplyr::bind_rows(lapply(files, utils::read.csv, stringsAsFactors = FALSE))
+  x <- dplyr::bind_rows(lapply(files, utils::read.csv, stringsAsFactors = FALSE), .id = "file")
+  x$private <- x$file == "2"  # coordinates of these are left out of the catalogue
+  x$file <- NULL
   finish_locations(x)
 }
 

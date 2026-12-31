@@ -20,14 +20,19 @@ process_scene <- function(scene, root) {
     if (!is.na(scl)) out$clear <- filter_fun(read_dsn(scl))
     rgb <- build_image_dsn(scene, rootdir = root)
     if (is.na(rgb$outfile)) stop("RGB composite failed")
-    for (type in c("q128", "histeq", "stretch")) {
-      png <- build_image_png(rgb, type = type)
-      if (is.na(png)) stop("view failed: ", type)
-      if (is.na(build_thumb(png, root = root))) stop("thumbnail failed: ", type)
-    }
+    build_views(rgb$outfile, root)
     out$ok <- TRUE
   }, error = function(e) out$error <<- conditionMessage(e))
   out
+}
+
+#' The three stretched views of an RGB tif, and their thumbnails
+build_views <- function(tif, root) {
+  for (type in c("q128", "histeq", "stretch")) {
+    png <- build_image_png(list(outfile = tif), type = type)
+    if (is.na(png)) stop("view failed: ", type)
+    if (is.na(build_thumb(png, root = root))) stop("thumbnail failed: ", type)
+  }
 }
 
 #' Stop if most scenes failed: that is an outage, not bad imagery

@@ -45,19 +45,25 @@ test_that("an outage stops the run, a few failures do not", {
   expect_no_error(suppressMessages(check_scenes(s[1:4, ])))
 })
 
-test_that("only whole images are catalogued", {
+test_that("an image with a missing view is kept but marked", {
   st <- "12/29/Khan Yunis_2026-12-29"
   f <- paste0(st, c(".tif", "_scl.tif", "_q128.png", "_histeq.png", "_stretch.png"))
   expect_equal(parse_images(f)$location, "Khan Yunis")
-  expect_equal(nrow(parse_images(f[-5])), 0)
+  expect_true(parse_images(f)$complete)
+  expect_false(parse_images(f[-5])$complete)
 })
 
 test_that("catalogue JSON keeps the shape the browser reads", {
   x <- tibble::tibble(location = c("A", "A", "B"), SITE_ID = c("s1", "s1", "s2"), purpose = c("base,heard", "base,heard", "none"),
+                      lon = c(110.5, 110.5, 0), lat = -66.3, private = c(FALSE, FALSE, TRUE),
                       solarday = D(c("2026-12-28", "2026-12-29", "2026-12-29")))
   j <- jsonlite::fromJSON(catalog_json(x, "c", "https://h/b"), simplifyVector = FALSE)$locations
   expect_length(j, 2)
   expect_equal(unlist(j[[1]]$purpose), c("base", "heard"))
+  expect_equal(j[[1]]$lon, 110.5)
+  expect_true(j[[1]]$near_casey)
+  expect_false(j[[2]]$near_casey)
+  expect_null(j[[2]]$lat)  # private coordinates are never published
   im <- j[[1]]$images[[2]]
   expect_equal(im$date, "2026-12-29")
   expect_equal(im$url$view_hist, "https://h/b/c/2026/12/29/A_2026-12-29_histeq.png")

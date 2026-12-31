@@ -15,11 +15,11 @@
     scron enable 60-estinel $MYSOFTWARE/estinel/pawsey/scrontab.txt
     scron diff; scron install
 
-**Run now:** `sbatch pawsey/daily.sh` from the clone.
+**Run now:** `sbatch pawsey/daily.sh live` from the clone.
 
 **Trial that cannot touch the live site:**
 
-    ESTINEL_PREFIX=test/x ESTINEL_LOCATIONS=Casey_Station sbatch pawsey/daily.sh
+    sbatch pawsey/daily.sh trial x Casey_Station
 
 A site with no marker starts from 2015, so a trial makes about ten years of scenes
 unless you write a marker under the test prefix first.

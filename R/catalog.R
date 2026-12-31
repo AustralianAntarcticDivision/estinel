@@ -17,26 +17,26 @@ list_images <- function(root, collection, year) {
   parse_images(f)
 }
 
-#' Images in a listing: the RGB tif must have its three views
+#' Images in a listing. `complete` is FALSE when a view is missing: those are
+#' still catalogued, and pawsey/repair.sh makes the missing files.
 parse_images <- function(files) {
   rx <- "^(.*)_([0-9]{4}-[0-9]{2}-[0-9]{2})\\.tif$"
   b <- basename(files)
   tif <- grepl(rx, b)
   stem <- sub("\\.tif$", "", files[tif])
-  whole <- Reduce(`&`, lapply(c("q128", "histeq", "stretch"),
-                              function(v) paste0(stem, "_", v, ".png") %in% files))
-  tibble::tibble(location = sub(rx, "\\1", b[tif]),
-                 solarday = as.Date(sub(rx, "\\2", b[tif])))[whole, ]
+  has <- lapply(c("q128", "histeq", "stretch"), function(v) paste0(stem, "_", v, ".png") %in% files)
+  tibble::tibble(location = sub(rx, "\\1", b[tif]), solarday = as.Date(sub(rx, "\\2", b[tif])),
+                 complete = Reduce(`&`, has))
 }
 
 make_catalog <- function(images, locations) {
-  x <- dplyr::inner_join(images, locations[c("location", "SITE_ID", "purpose")], by = "location")
+  x <- dplyr::inner_join(images, locations[c("location", "SITE_ID", "purpose", "lon", "lat", "private")], by = "location")
   orphans <- setdiff(images$location, locations$location)
   if (length(orphans)) message("in the bucket but not a current location: ", paste(orphans, collapse = ", "))
-  dplyr::arrange(dplyr::distinct(x), location, solarday)
+  dplyr::arrange(dplyr::distinct(x, location, solarday, .keep_all = TRUE), location, solarday)
 }
 
-catalog_json <- function(x, collection, url_root) {
+catalog_json <- function(x, collection, url_root, near_km = 500) {
   q <- function(s) vapply(s, function(v) as.character(jsonlite::toJSON(v, auto_unbox = TRUE)), "", USE.NAMES = FALSE)
   date <- format(x$solarday)
   id <- sprintf("%s/%s/%s_%s", collection, format(x$solarday, "%Y/%m/%d"), x$location, date)
@@ -46,8 +46,13 @@ catalog_json <- function(x, collection, url_root) {
                  id, views(url_root), views(paste0(url_root, "/thumbs")), url_root, id, date)
   site <- vapply(split(seq_len(nrow(x)), factor(x$location, unique(x$location))), function(i) {
     purpose <- trimws(strsplit(x$purpose[i[1]], ",")[[1]])
-    sprintf('{"id":%s,"name":%s,"purpose":%s,"images":[\n%s\n]}', q(x$SITE_ID[i[1]]), q(x$location[i[1]]),
-            jsonlite::toJSON(purpose), paste(img[i], collapse = ",\n"))
+    k <- i[1]
+    # for the map: position (public sites only) and whether it is near Casey
+    where <- if (x$private[k]) "" else sprintf('"lon":%.5f,"lat":%.5f,', x$lon[k], x$lat[k])
+    near <- distance_km(x$lon[k], x$lat[k], c(110.5267, -66.2825)) < near_km
+    sprintf('{"id":%s,"name":%s,"purpose":%s,%s"near_casey":%s,"images":[\n%s\n]}', q(x$SITE_ID[i[1]]), q(x$location[i[1]]),
+            jsonlite::toJSON(purpose), where,
+            tolower(near), paste(img[i], collapse = ",\n"))
   }, "")
   sprintf('{"locations":[\n%s\n]}\n', paste(site, collapse = ",\n"))
 }
