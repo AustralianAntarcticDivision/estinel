@@ -32,7 +32,7 @@ parse_images <- function(files) {
 }
 
 make_catalog <- function(images, locations) {
-  x <- dplyr::inner_join(images, locations[c("location", "SITE_ID", "purpose", "lon", "lat")], by = "location")
+  x <- dplyr::inner_join(images, locations[c("location", "SITE_ID", "purpose", "lon", "lat", "radiusx", "radiusy")], by = "location")
   orphans <- setdiff(images$location, locations$location)
   if (length(orphans)) message("in the bucket but not a current location: ", paste(orphans, collapse = ", "))
   dplyr::arrange(dplyr::distinct(x, location, solarday, .keep_all = TRUE), location, solarday)
@@ -60,6 +60,19 @@ catalog_json <- function(x, collection, url_root, near_km = 500) {
   sprintf('{"locations":[\n%s\n]}\n', paste(site, collapse = ",\n"))
 }
 
+#' The small file map.html reads: each site once, its images as days since
+#' 1970-01-01. The page builds image names from these.
+sites_json <- function(x, collection) {
+  x <- x[x$complete, ]
+  site <- lapply(split(x, factor(x$location, unique(x$location))), function(s) {
+    list(name = s$location[1], purpose = trimws(strsplit(s$purpose[1], ",")[[1]]),
+         lon = round(s$lon[1], 5), lat = round(s$lat[1], 5),
+         size = 2 * max(s$radiusx[1], s$radiusy[1]), days = I(as.integer(s$solarday)))
+  })
+  for (i in seq_along(site)) site[[i]]$purpose <- I(site[[i]]$purpose)
+  as.character(jsonlite::toJSON(list(collection = collection, sites = unname(site)), auto_unbox = TRUE, digits = 5))
+}
+
 #' Publish the catalogue, unless it has lost images
 #'
 #' An S3 listing that stops early looks like a short one. The catalogue only
@@ -79,6 +92,7 @@ publish_catalog <- function(x, root, collection, url_root,
   message(sum(x$complete), " images in the catalogue, ", sum(!x$complete), " hidden (empty or missing a view)")
   js <- charToRaw(catalog_json(x, collection, url_root))
   vsi_write(js, paste0(root, "/catalog/image-catalog.json"))
+  vsi_write(charToRaw(sites_json(x, collection)), paste0(root, "/catalog/map-sites.json"))
   vsi_write(charToRaw(as.character(nrow(x))), count)
   local <- file.path(targets::tar_config_get("store"), "image-catalog.json.gz")
   con <- gzfile(local, "wb"); writeBin(js, con); close(con)
