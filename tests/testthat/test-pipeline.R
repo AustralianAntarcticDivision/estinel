@@ -66,9 +66,12 @@ test_that("catalogue JSON keeps the shape the browser reads", {
   expect_false(j[[2]]$near_casey)
   expect_equal(j[[2]]$lat, -66.3)
   expect_length(j[[1]]$images, 2)  # the empty image is hidden
-  m <- jsonlite::fromJSON(sites_json(x, "c"), simplifyVector = FALSE)
+  m <- jsonlite::fromJSON(sites_json(x, "c", "https://h/b"), simplifyVector = FALSE)
   expect_equal(vapply(m$sites, `[[`, "", "name"), c("A", "B"))
   expect_equal(m$sites[[1]]$size, 6000)
+  expect_equal(m$base, "https://h/b")
+  expect_equal(vapply(m$sites, `[[`, "", "id"), vapply(j, `[[`, "", "id"))
+  expect_true(m$sites[[1]]$near_casey)
   expect_equal(m$sites[[1]]$purpose, list("base", "heard"))
   expect_equal(as.Date(unlist(m$sites[[1]]$days)), D(c("2026-12-28", "2026-12-29")))
   expect_length(m$sites[[2]]$days, 1)  # still an array
