@@ -39,6 +39,9 @@ over that day's satellite picture, in polar or world view. Click anywhere to loo
 [rangefinder](https://hypertidy.github.io/rangefinder/).
 Browser](https://projects.pawsey.org.au/estinel/catalog/catalog-browser.html)
 
+**Along the coast:** [Shackleton, day by day](https://projects.pawsey.org.au/estinel/catalog/strip.html) steps through whole
+Sentinel-2 and Landsat images of the coast between colonies, October to December 2026. It is a fixed set for now.
+
 The browser provides:
 
 - **Multiple view modes** - Single image, slider comparison, and

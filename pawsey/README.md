@@ -27,6 +27,10 @@ unless you write a marker under the test prefix first.
 **Add a site:** add a row to `inst/extdata/locations.csv` and merge. The next run
 fills it from 2015. Renaming a site makes it a new one.
 
+**Coast strips** (`strip.html`): the page goes up with the others, its images do not.
+They are fixed sets under `catalog/strips/<area>/`, about 45 MB for Shackleton, put
+there by hand with `rclone copy`. Upload a set before merging a link to it.
+
 **If a run fails,** read the newest `estinel-daily-*.out`. Rerunning is always safe:
 finished scenes are skipped, and the last 10 days are checked again each time.
 "catalogue would shrink" means the bucket listing came back short, or images were
