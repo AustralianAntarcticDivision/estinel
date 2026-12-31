@@ -40,6 +40,7 @@
   <button id="casey">Casey</button>
   <button id="v3031">Antarctica</button>
   <button id="v3857">World</button>
+  <select id="region" aria-label="Go to a region"><option value="">go to a region</option></select>
   <input id="find" list="names" placeholder="go to a site" size="18" aria-label="Go to a site"><datalist id="names"></datalist>
   <span><button id="back" title="Previous day with an image in view" aria-label="Previous day with an image in view">&lsaquo;</button>
   <input type="date" id="date" aria-label="Show images up to this date">
@@ -103,7 +104,8 @@ const northUp = lon => crs === 'EPSG:3031' ? -lon * Math.PI / 180 : 0;
 function setView(c, ll, resolution, turn) {
   crs = c;
   map.setView(new ol.View({ projection: c, center: here(ll), resolution, rotation: turn ? northUp(ll[0]) : 0,
-    minResolution: 2, maxResolution: c === 'EPSG:3031' ? 32768 : 156543, constrainResolution: false }));
+    minResolution: 2, maxResolution: c === 'EPSG:3031' ? 32768 : 156543, constrainResolution: false,
+    multiWorld: true }));
   $('v3031').setAttribute('aria-pressed', c === 'EPSG:3031'); $('v3857').setAttribute('aria-pressed', c === 'EPSG:3857');
   closePopup(); setBase(); drawDots(); refresh();
 }
@@ -329,6 +331,25 @@ const toCasey = () => setView('EPSG:3031', CASEY, 700, true);
 $('casey').onclick = toCasey;
 $('v3031').onclick = () => setView('EPSG:3031', [0, -90], 5.6e6 / Math.min(...map.getSize()));
 $('v3857').onclick = () => setView('EPSG:3857', [147, -45], 9000);
+// name, west, east, south, north: a site belongs to the first box it is in, and
+// the view is fitted to the sites, so a new site needs no change here
+const REGIONS = [
+  ['Casey and Wilkes Land', 95, 136, -70, -60], ['Davis and Prydz Bay', 72, 95, -80, -60], ['Mawson and Enderby Land', 45, 72, -80, -60],
+  ['Dronning Maud Land', -20, 45, -90, -60], ['Antarctic Peninsula', -80, -55, -73, -60],
+  ['West Antarctica', -180, -80, -90, -60], ['Ross Sea', 160, 180, -90, -60], ['Adélie and George V Land', 136, 160, -72, -60], ['Dome C', 115, 130, -80, -70],
+  ['Weddell Sea', -80, -20, -90, -60],
+  ['Heard, Kerguelen and Crozet', 45, 80, -60, -45], ['Macquarie and Campbell Islands', 155, 175, -60, -50], ['South Sandwich Islands', -40, -20, -60, -50],
+  ['Tasmania and Bass Strait', 143, 149, -45, -38], ['Everywhere else', -180, 180, -90, 90]];
+const regionOf = s => REGIONS.find(([, w, e, b, t]) => s.lon >= w && s.lon <= e && s.lat >= b && s.lat <= t)[0];
+function goRegion(name) {
+  const at = sites.filter(s => regionOf(s) === name).map(s => [s.lon, s.lat]);
+  if (!at.length) return;
+  const mean = k => at.reduce((a, p) => a + p[k], 0) / at.length, polar = at.every(p => p[1] < -60);
+  setView(polar ? 'EPSG:3031' : 'EPSG:3857', [mean(0), mean(1)], 1000, polar);
+  // clear of the timeline, which lies over the bottom of the map and may grow to all its rows
+  map.getView().fit(new ol.geom.MultiPoint(at.map(here)), { padding: [40, 60, tlOpen ? 50 + 18 + ROWS * 16 + 40 : 60, 60], minResolution: 150 });
+}
+$('region').onchange = () => { goRegion($('region').value); $('region').value = ''; };
 $('find').onchange = () => { const s = sites.find(t => t.name.replaceAll('_', ' ') === $('find').value); if (s) { goTo(s); $('find').value = ''; } };
 
 const h = location.hash.slice(1).split('/');
@@ -340,6 +361,10 @@ if (h.length === 6 && ['3031', '3857'].includes(h[0]) && h.slice(1, 5).every(v =
 fetch('map-sites.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => {
   sites = j.sites; collection = j.collection;
   for (const s of sites) s.clear ||= '-'.repeat(s.days.length);
+  for (const n of new Set(REGIONS.map(g => g[0]))) {
+    const k = sites.filter(s => regionOf(s) === n).length;
+    if (k) $('region').append(el('option', { value: n, textContent: `${n} (${k})` }));
+  }
   $('names').replaceChildren(...sites.map(s => el('option', { value: s.name.replaceAll('_', ' ') })));
   drawDots(); refresh();
 }).catch(e => { $('status').textContent = 'Could not load the site list (' + e.message + ')'; });
