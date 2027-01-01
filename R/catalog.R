@@ -20,7 +20,7 @@ list_images <- function(root, collection, year) {
 #' Images in a listing. `complete` is FALSE when a view is missing. That is an
 #' empty image (no data over the site, so no view can be made) or a failed one,
 #' which the next run or pawsey/repair.sh completes. The browser is not shown
-#' either.
+#' either. `mask` is FALSE where there is no cloud mask (many, 2018 to 2022).
 parse_images <- function(files) {
   rx <- "^(.*)_([0-9]{4}-[0-9]{2}-[0-9]{2})\\.tif$"
   b <- basename(files)
@@ -28,7 +28,7 @@ parse_images <- function(files) {
   stem <- sub("\\.tif$", "", files[tif])
   has <- lapply(c("q128", "histeq", "stretch"), function(v) paste0(stem, "_", v, ".png") %in% files)
   tibble::tibble(location = sub(rx, "\\1", b[tif]), solarday = as.Date(sub(rx, "\\2", b[tif])),
-                 complete = Reduce(`&`, has))
+                 complete = Reduce(`&`, has), mask = paste0(stem, "_scl.tif") %in% files)
 }
 
 make_catalog <- function(images, locations) {
@@ -63,7 +63,7 @@ catalog_json <- function(x, collection, url_root, near_km = 500) {
 #' The small file both pages read: each site once, its images as days since
 #' 1970-01-01. The pages build image addresses from these, so this is 0.5 MB
 #' where image-catalog.json, with every address written out, is 75 MB.
-#' `clear` has a character for each day: see clear_code().
+#' `clear` has a character for each day: see clear_code() and mask_guess().
 sites_json <- function(x, collection, url_root, near_km = 500) {
   x <- x[x$complete, ]
   site <- lapply(split(x, factor(x$location, unique(x$location))), function(s) {

@@ -38,25 +38,6 @@ warp_to_dsn <- function(dsn, target_ext = NULL, target_crs = NULL, target_res = 
   tf
 }
 
-read_dsn <- function(x) {
-  if (is.null(x) || is.na(x)) return(NULL)
-  ds <- try(new(gdalraster::GDALRaster, x[[1]]))
-  if (inherits(ds, "try-error")) {
-    print("oops read_dsn error")
-    return(NULL)
-  }
-  on.exit(ds$close(), add = TRUE)
-  gdalraster::read_ds(ds)
-}
-
-filter_fun <- function(.x) {
-  if (is.null(.x)) return(NA_real_)
-  .x <- unlist(.x, use.names = F)
-  if (all(is.na(.x))) return(NA_real_)
-  ## 0, 1, 2, 3, 
-  mean(.x %in%  c(1, 3, 8, 9, 10), na.rm = TRUE) 
-}
-
 stretch_histeq <- function(x, ...) {
   ## stretch as if all the pixels were in the same band (not memory safe)
   rv <- terra::stretch(terra::rast(matrix(terra::values(x))), histeq = TRUE, maxcell = terra::ncell(x))

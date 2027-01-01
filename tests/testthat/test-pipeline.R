@@ -51,6 +51,8 @@ test_that("an image with a missing view is kept but marked", {
   expect_equal(parse_images(f)$location, "Khan Yunis")
   expect_true(parse_images(f)$complete)
   expect_false(parse_images(f[-5])$complete)
+  expect_equal(parse_images(f)$mask, TRUE)
+  expect_equal(parse_images(f[-2])$mask, FALSE)
 })
 
 test_that("catalogue JSON keeps the shape the browser reads", {
@@ -99,6 +101,29 @@ test_that("clear days are the ones that show the same ground", {
   # a surface that never repeats cannot be judged
   expect_equal(unique(clear_code(ground_match(do.call(rbind, cloud), days[1:20]))), "-")
   expect_equal(clear_code(c(NA, .9, .1)), c("-", "2", "-"))  # too few images
+})
+
+test_that("days that cannot be matched get a guess from the cloud mask", {
+  expect_equal(cloud_share(c(0, 0, 8, 9, 10, 11)), 0.5)   # cirrus is not cloud, no data does not count
+  expect_equal(cloud_share(c(0, NA)), NA_real_)
+  expect_equal(mask_guess(c(0, .2, .69, .7, NA)), c("c", "p", "p", "x", "-"))
+
+  root <- tempfile(); cache <- tempfile()
+  x <- tibble::tibble(location = "A", SITE_ID = "s1", complete = c(TRUE, TRUE, TRUE, FALSE, TRUE), mask = c(TRUE, TRUE, TRUE, TRUE, FALSE),
+                      solarday = D("2026-12-01") + 0:4)
+  put <- function(i, v) {
+    f <- sprintf("%s/c/%s/A_%s_scl.tif", root, format(x$solarday[i], "%Y/%m/%d"), x$solarday[i])
+    dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
+    ds <- gdalraster::create("GTiff", f, 10, 10, 1, "Byte", return_obj = TRUE)
+    ds$write(1, 0, 0, 10, 10, rep(v, 100)); ds$close()
+  }
+  put(1, 10); put(2, 9); put(5, 11)
+  was <- set_gdal_envs; on.exit(assign("set_gdal_envs", was, globalenv()))
+  assign("set_gdal_envs", function() NULL, globalenv())   # no bucket, so no credentials
+  code <- function() suppressWarnings(site_clear(x, root, "c", cache))$clear
+  expect_equal(code(), c("c", "x", "-", "-", "-"))   # not readable yet, a hidden image, not in the listing
+  put(1, 9); put(3, 11)
+  expect_equal(code(), c("c", "x", "c", "-", "-"))   # the first is kept, the missing one tried again
 })
 
 test_that("the live pages only link to pages that are uploaded with them", {
