@@ -14,10 +14,9 @@ order_scenes <- function(stac, priority_lonlat) {
 #' Make everything for one scene; anything already in the bucket is kept
 process_scene <- function(scene, root) {
   out <- tibble::tibble(location = scene$location[1], SITE_ID = scene$SITE_ID[1],
-                        solarday = scene$solarday[1], ok = FALSE, clear = NA_real_, error = NA_character_)
+                        solarday = scene$solarday[1], ok = FALSE, error = NA_character_)
   tryCatch({
-    scl <- build_scl_dsn(scene, root = root)
-    if (!is.na(scl)) out$clear <- filter_fun(read_dsn(scl))
+    build_scl_dsn(scene, root = root)   # read later, by site_clear()
     rgb <- build_image_dsn(scene, rootdir = root)
     if (is.na(rgb$outfile)) stop("RGB composite failed")
     build_views(rgb$outfile, root)
